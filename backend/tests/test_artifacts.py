@@ -63,7 +63,8 @@ def test_linux_server_lab(labs):
     assert (bf["ip"], bf["failures"], bf["then_success"]) == ("198.51.100.23", 6, ["deploy"])
     sus = {p["file"] for p in r["persistence"] if p["suspicious"]}
     assert sus == {"/etc/cron.d/sysupd", "/etc/systemd/system/sysupdate.service"}
-    assert any("wget" in h["command"] for h in r["history"] if h["suspicious"])
+    sus_cmds = [h["command"] for h in r["history"] if h["suspicious"]]
+    assert any("wget" in c for c in sus_cmds) and "history -c" in sus_cmds and any("-u 0" in c for c in sus_cmds)
 
 
 def test_linux_desktop_firefox(labs):
@@ -102,3 +103,9 @@ def test_ioc_scan_window_boundary(tmp_path):
     p.write_bytes(b"\0" * (1024 - 10) + url + b"\0" * 100)
     r = memory.ioc_scan(p, chunk=1024)  # URL straddles the 1 KiB chunk boundary
     assert r["urls"] == [(url.decode(), 1)]
+
+
+def test_ioc_ip_noise_filtered(tmp_path):
+    p = tmp_path / "m.bin"
+    p.write_bytes(b" 6.0.0.0 2.5.29.17 1.3.6.1 198.51.100.7 ")
+    assert memory.ioc_scan(p)["ipv4"] == [("198.51.100.7", 1)]

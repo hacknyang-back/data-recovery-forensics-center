@@ -48,6 +48,8 @@ function Graph({ g }: { g: { nodes: string[]; edges: any[] } }) {
   </svg>;
 }
 
+const SRC_COL: Record<string, string> = { network: "var(--danger)", recovery: "var(--ok)", memory: "var(--warn)", browser: "#3d6fb0" };
+
 export function TimelinePage() {
   const { t } = useT();
   const st = useSt();
@@ -60,20 +62,20 @@ export function TimelinePage() {
   return (
     <>
       <h1>{t("타임라인 분석", "Timeline Analysis")}</h1>
-      <p className="sub">{t("파일시스템 MACB 시각과 네트워크 이벤트를 UTC로 정규화해 한 타임라인에 놓습니다.", "File-system MACB times and network events, normalized to UTC on one timeline.")}</p>
+      <p className="sub">{t("파일시스템 MACB 시각, 네트워크, Windows·Linux 로그, 브라우저, 메모리 이벤트를 UTC로 정규화해 한 타임라인에 놓습니다.", "File-system MACB, network, Windows/Linux logs, browser and memory events, normalized to UTC on one timeline.")}</p>
       <EvidencePicker need="any" />
       <Learn link="c-timestamps">{t("FAT 시각은 로컬 시간 기준이라 실제 UTC와 어긋날 수 있습니다. 원 증거의 시간대를 확인하세요.", "FAT stores local time, so it may be offset from true UTC.")}</Learn>
       <div className="row">
         <button className="btn" disabled={!st.evId} onClick={() => submit("timeline", { evidence_id: st.evId })}>{t("선택 증거로 타임라인 생성", "Build timeline from selected evidence")}</button>
         <input className="in" placeholder={t("설명 필터", "filter")} value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className="in" value={src} onChange={(e) => setSrc(e.target.value)}><option value="all">{t("전체 출처", "all sources")}</option><option value="fs">fs</option><option value="network">network</option><option value="recovery">recovery</option></select>
+        <select className="in" value={src} onChange={(e) => setSrc(e.target.value)}><option value="all">{t("전체 출처", "all sources")}</option><option value="fs">fs</option><option value="network">network</option><option value="recovery">recovery</option>{["windows", "linux", "browser", "memory"].map((x) => <option key={x} value={x}>{x}</option>)}</select>
         <button className="btn ghost" onClick={reload}>{t("새로고침", "Refresh")}</button>
       </div>
       {err && <p className="err">{err}</p>}
       <JobBar job={job} />
       {rows.length > 0 && <svg width="100%" height="40" viewBox="0 0 1000 40" preserveAspectRatio="none" role="img" aria-label="event density" style={{ margin: "10px 0" }}>
         {rows.map((r, i) => <line key={i} x1={((r.ts - span[0]) / Math.max(1, span[1] - span[0])) * 1000} x2={((r.ts - span[0]) / Math.max(1, span[1] - span[0])) * 1000} y1={4} y2={36}
-          stroke={r.source === "network" ? "var(--danger)" : r.source === "recovery" ? "var(--ok)" : "var(--seal)"} strokeWidth={2} opacity={0.5} />)}</svg>}
+          stroke={SRC_COL[r.source] ?? "var(--seal)"} strokeWidth={2} opacity={0.5} />)}</svg>}
       <div className="panel tight scroll"><table className="t"><thead><tr><th>UTC</th><th>{t("출처", "Source")}</th><th>{t("유형", "Type")}</th><th>{t("설명", "Description")}</th><th>{t("증거", "Evidence")}</th></tr></thead>
         <tbody>{rows.slice(0, 3000).map((r) => <tr key={r.id}><td className="mono">{fmtTs(r.ts)}</td><td>{r.source}</td><td>{r.type}</td><td>{r.description}</td><td>{r.evidence_label}</td></tr>)}</tbody></table>
         {!rows.length && <div className="empty">{t("이벤트가 없습니다. 증거를 고르고 타임라인을 생성하세요.", "No events. Pick evidence and build the timeline.")}</div>}</div>

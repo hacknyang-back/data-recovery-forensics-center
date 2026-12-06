@@ -4,6 +4,7 @@ import Dashboard from "./pages/Dashboard";
 import { CasePage, CasesPage, EvidencePage, ReportsPage } from "./pages/Cases";
 import { CarvingPage, DeletedPage, DiskPage, HexPage, ImagingPage, MediaPage, PartitionPage } from "./pages/Disk";
 import { NetworkPage, PlannedPage, TimelinePage } from "./pages/Analysis";
+import { LinuxPage, MemoryPage, MetadataPage, WindowsPage } from "./pages/Artifacts";
 import { AssessmentPage, EasyPage, InvestigationPage, LearnPage, PracticePage } from "./pages/Edu";
 import VisualPage from "./pages/Visual";
 import EnginesPage from "./pages/Engines";
@@ -13,9 +14,9 @@ const PRO: [string, string, string, string, string][] = [
   ["01", "disk", "디스크 탐색기", "Disk Explorer", "검증"], ["02", "deleted", "삭제 파일 복구", "Deleted Recovery", "검증"],
   ["03", "partition", "파티션 복구", "Partition Recovery", "검증"], ["04", "carving", "파일 카빙", "File Carving", "검증"],
   ["05", "media", "미디어 복구", "Media Recovery", "구현"], ["06", "imaging", "디스크 이미징", "Disk Imaging", "검증"],
-  ["07", "hex", "Hex·섹터 뷰어", "Hex & Sector", "검증"], ["08", "memory", "메모리 포렌식", "Memory", "계획"],
-  ["09", "windows", "Windows 포렌식", "Windows", "계획"], ["10", "linux", "Linux 포렌식", "Linux", "계획"],
-  ["11", "network", "네트워크 포렌식", "Network", "검증"], ["12", "metadata", "브라우저·메타데이터", "Browser & Metadata", "계획"],
+  ["07", "hex", "Hex·섹터 뷰어", "Hex & Sector", "검증"], ["08", "memory", "메모리 포렌식", "Memory", "검증"],
+  ["09", "windows", "Windows 포렌식", "Windows", "검증"], ["10", "linux", "Linux 포렌식", "Linux", "검증"],
+  ["11", "network", "네트워크 포렌식", "Network", "검증"], ["12", "metadata", "브라우저·메타데이터", "Browser & Metadata", "검증"],
   ["13", "timeline", "타임라인 분석", "Timeline", "구현"], ["14", "evidence", "증거 센터", "Evidence Center", "검증"],
   ["15", "reports", "보고서·내보내기", "Reports & Export", "구현"], ["16", "case", "사건 작업공간", "Case Workspace", "구현"],
 ];
@@ -73,7 +74,8 @@ export default function App() {
       const id = parts[1];
       const m: Record<string, any> = { disk: DiskPage, deleted: DeletedPage, partition: PartitionPage, carving: CarvingPage,
         media: MediaPage, imaging: ImagingPage, hex: HexPage, network: NetworkPage, timeline: TimelinePage,
-        evidence: EvidencePage, reports: ReportsPage, case: CasePage };
+        evidence: EvidencePage, reports: ReportsPage, case: CasePage,
+        memory: MemoryPage, windows: WindowsPage, linux: LinuxPage, metadata: MetadataPage };
       const P = m[id];
       if (P) return <P />;
       const row = PRO.find((p) => p[1] === id);

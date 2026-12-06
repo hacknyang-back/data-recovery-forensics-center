@@ -114,7 +114,9 @@ def ioc_scan(dump, chunk=16 << 20, top=50, progress=None):
                         counts[k]["PE"] += 1
                     else:
                         v = m.group().decode("latin-1")
-                        if k == "ipv4" and v.startswith(("0.", "255.")):
+                        # shortcut: drops version strings (x.y.0.0) and X.509/ASN.1 OID arcs (2.5.29.x, 1.3.6.x);
+                        # a real IP can be lost if it ends in .0.0 — revisit if an analyst reports one
+                        if k == "ipv4" and (v.startswith(("0.", "255.", "2.5.", "1.3.6.")) or v.endswith(".0.0")):
                             continue
                         counts[k][v] += 1
             if not buf:

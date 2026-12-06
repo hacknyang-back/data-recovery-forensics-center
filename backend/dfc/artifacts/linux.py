@@ -137,7 +137,7 @@ def persistence(fs):
 
 
 _SUS = re.compile(r"(/tmp/|/dev/shm/|/var/tmp/|curl .*\|\s*(ba)?sh|wget .*\|\s*(ba)?sh|base64 -d|nc -e|bash -i|"
-                  r"/dev/tcp/|\.(x|hidden)/|xmrig|miner)", re.I)
+                  r"/dev/tcp/|\.(x|hidden)/|xmrig|miner|history -c|unset HISTFILE|useradd .*-u 0\b|-o -u 0\b|chattr \+i)", re.I)
 
 
 def _sus(s):

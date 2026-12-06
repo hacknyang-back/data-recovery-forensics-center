@@ -19,7 +19,11 @@ Read first: `docs/PROJECT_STATUS.md` (what is done / next), `docs/ARCHITECTURE.m
 ## Layout
 - `backend/dfc/` core: `disk.py` (pytsk3/pyewf, recoverability grading), `carve.py` (carver + partition scan),
   `imaging.py` (ddrescue-style map/resume), `jobs.py`, `services.py` (cases/evidence/job kinds), `network.py`
-  (tshark), `edu.py` (content graph + grading), `labfactory/` (deterministic FAT16 images + manifests), `api.py`.
+  (tshark), `edu.py` (content graph + grading), `labfactory/` (FAT16 writer, `multifs.py` FAT32/NTFS/ext4 via
+  mtools/mkntfs/debugfs under libfaketime, `artgen.py` artifact files), `artifacts/` (windows, linux, browser,
+  memory), `datasets.py` (pinned public samples → `data/datasets/`, never committed), `engines/adapters.py`, `api.py`.
+- `tools/root/` (gitignored): user-level engine binaries from `scripts/fetch-tools.sh` (apt-get download + dpkg -x).
+  System installs need an admin: `docs/ADMIN_INSTALL.md`.
 - `content/` YAML: concepts, features, visuals, practice, scenarios, assessment, glossary, easy, labs.
   Every item has `id` + `links`; backlinks are computed. `tests/test_api.py` asserts no broken links.
 - `frontend/` Vite + React + TS, no router/UI libs. Pages in `src/pages`. Build → `frontend/dist`, served by API.

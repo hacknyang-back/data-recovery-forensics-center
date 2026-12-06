@@ -143,7 +143,8 @@ def scan_metadata(img, offset, limit=2000):
         m = f.info.meta
         if not m or m.type != pytsk3.TSK_FS_META_TYPE_REG or not m.size or m.size > (50 << 20):
             continue
-        if not path.lower().endswith((".jpg", ".jpeg", ".png", ".docx", ".xlsx", ".pptx", ".pdf")):
+        if not path.lower().endswith((".jpg", ".jpeg", ".png", ".docx", ".xlsx", ".pptx", ".pdf")) or \
+                path.rsplit("/", 1)[-1].startswith("$I"):  # Recycle Bin index record, decoded on the Windows page
             continue
         try:
             data = f.read_random(0, m.size)

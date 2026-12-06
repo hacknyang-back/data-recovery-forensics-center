@@ -2,12 +2,13 @@ import { useState } from "react";
 import { api, fmtBytes, fmtTs, JobBar, Learn, useApi, useJob, useSt, useT } from "../lib";
 
 /** Current case + evidence selector shared by every professional screen. */
-export function EvidencePicker({ need = "disk" }: { need?: "disk" | "pcap" | "any" }) {
+export function EvidencePicker({ need = "disk" }: { need?: "disk" | "pcap" | "any" | string[] }) {
   const st = useSt();
   const { t } = useT();
   const { data: cases } = useApi<any[]>("/api/cases");
   const { data: c } = useApi<any>(st.caseId ? `/api/cases/${st.caseId}` : null, [st.caseId]);
-  const evs = (c?.evidence ?? []).filter((e: any) => need === "any" || (need === "pcap" ? e.kind === "pcap" : e.kind !== "pcap"));
+  const evs = (c?.evidence ?? []).filter((e: any) => Array.isArray(need) ? need.includes(e.kind) :
+    need === "any" || (need === "pcap" ? e.kind === "pcap" : e.kind !== "pcap"));
   return (
     <div className="row panel" style={{ marginBottom: 14, padding: "8px 12px" }}>
       <label>{t("사건", "Case")}{" "}

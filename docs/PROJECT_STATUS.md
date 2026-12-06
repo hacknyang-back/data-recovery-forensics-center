@@ -1,4 +1,4 @@
-# Project status — 2026-12-06 (v0.1.0)
+# Project status — 2026-12-06 (v0.2.0)
 
 Legend: **계획** planned · **구현** implemented · **검증** verified with real engine + lab data (automated test) ·
 **시뮬레이션** educational simulation · **제한** limitation.
@@ -6,19 +6,19 @@ Legend: **계획** planned · **구현** implemented · **검증** verified with
 ## 16 professional areas
 | # | Area | Status | Notes / limits |
 |---|---|---|---|
-| 01 | Disk Explorer | 검증 | raw/dd via TSK; MBR/GPT; FAT/NTFS/ext via TSK; BitLocker/LUKS signature hints. E01 path via pyewf **구현, 미검증**(no E01 sample). SMART: smartctl missing. |
-| 02 | Deleted Recovery | 검증 | Grades A–D with reasons; 100% grade agreement on labs; byte-exact recovery of all `recoverable` files. FAT only verified; NTFS/ext via TSK untested. |
-| 03 | Partition Recovery | 검증 | Boot-sector/superblock scan + overlay preview. Device write mode intentionally absent. Scan reads every sector (slow on huge disks). |
-| 04 | File Carving | 검증 | jpg/png/gif/pdf/zip + custom hex signatures, dedupe, validation. No fragment reassembly. |
+| 01 | Disk Explorer | 검증 | raw via TSK; MBR/GPT; FAT16/FAT32/NTFS/ext4 verified on labs; BitLocker/LUKS hints. E01 via pyewf **구현, 미검증** (no E01 sample). SMART via smartctl in triage (device only). |
+| 02 | Deleted Recovery | 검증 | Grades A–D with reasons (incl. NTFS resident, ext4 zeroed extents); 17/17 grade agreement; all metadata-recoverable files byte-exact on FAT16/FAT32/NTFS. |
+| 03 | Partition Recovery | 검증 | Own scan + overlay preview; TestDisk `analyze` cross-check (agreement in job result). Device write mode intentionally absent. |
+| 04 | File Carving | 검증 | Own carver or PhotoRec (`engine: photorec`, DFXML parsed). No fragment reassembly. |
 | 05 | Media Recovery | 구현 | Gallery over recovered/carved images. No EXIF/date filter yet. |
-| 06 | Disk Imaging | 검증 | 2-phase, map file, pause/resume (tested), simulated bad sectors. Format conversion (E01 write) missing. |
+| 06 | Disk Imaging | 검증 | Own 2-phase imager with resumable map, or GNU ddrescue (hash-identical on labs). E01 write missing. |
 | 07 | Hex & Sector | 검증 | 512 B paging, templates MBR/GPT/FAT boot/FAT dirent/NTFS boot/MFT/ext super, text/hex search, goto. Bookmarks/annotations missing. |
-| 08 | Memory | 계획 | volatility3 installed; no sample dump yet. |
-| 09 | Windows | 계획 | python-evtx, regipy installed. |
-| 10 | Linux | 계획 | needs ext4 labs (debugfs available). |
+| 08 | Memory | 검증 (Windows) | Volatility 3 as separate process: info/pslist/psscan/cmdline/netscan/malfind/dlllist, process tree, pslist↔psscan diff, plugin errors shown; own IOC scan (URL/IP/e-mail/PE). Verified on M57 XP RAM. Linux memory **구현, 미검증** (no sample/symbols). |
+| 09 | Windows | 검증 | EVTX (2 real samples), registry via regipy (real hives), `$I` (round-trip), `$SI/$FN` timestomp (lab with known truth); hives/EVTX/LNK/Prefetch auto-extracted from NTFS as derived evidence. LNK/Prefetch parsers **구현, 미검증** (no sample). |
+| 10 | Linux | 검증 | ext images via TSK: accounts (UID 0 backdoor), auth.log (brute force → success), sudo/useradd, cron/systemd persistence, shell history, dpkg; own journal parser (matches journalctl exactly). Lab: compromised server. |
 | 11 | Network | 검증 | tshark: conversations, protocols, DNS/HTTP/TLS-SNI, graph. File export function exists, no UI. |
-| 12 | Browser & Metadata | 계획 | |
-| 13 | Timeline | 구현 | FS MACB + network events, filter, density strip, CSV. FAT local-time offset not normalized. |
+| 12 | Browser & Metadata | 검증 (lab) | Chrome/Edge History (visits, typed, downloads), Firefox places; EXIF/GPS (agrees with ExifTool), OOXML core props, PDF info. Only lab-generated browser DBs so far (real schema, synthetic content). Cache, cookies, Safari missing. |
+| 13 | Timeline | 구현 | FS MACB + network + Windows/Linux/browser/memory events, filter by source, density strip, CSV. FAT local-time offset not normalized. |
 | 14 | Evidence Center | 검증 | md5/sha1/sha256, re-verify (tested unchanged after analysis), chain of custody, audit trail. |
 | 15 | Reports & Export | 구현 | HTML (print→PDF) with provenance per job, JSON, timeline CSV. No templates. |
 | 16 | Case Workspace | 구현 | cases, evidence, jobs, notes, case-wide search, training/real separation. Tags/bookmarks UI missing. |
@@ -46,9 +46,10 @@ Legend: **계획** planned · **구현** implemented · **검증** verified with
 | Assessment | 구현 | 10 items (MCQ + explain-why keyword rubric, flagged), competency map, weakness-based review. |
 
 ## Next (priority order)
-1. Windows artifacts (EVTX/registry) + Linux (ext4 labs via mkfs.ext4 -d + debugfs) with labs & manifests.
-2. Memory forensics adapter (volatility3) with a licensed public sample, downloaded on demand.
-3. NTFS lab images (needs mkntfs + a populate path without root) → NTFS deleted recovery verification.
-4. E01 sample verification; hash sets + YARA scan job; content keyword index.
-5. More Visual Lab sims (NTFS MFT, ext4 extents, GPT damage, carving), more scenarios, report-quality grading.
-6. Playwright E2E in CI; large-image performance test (≥10 GB sparse image).
+1. Education content for the new areas: concepts (NTFS MFT/$SI-$FN, ext4 extents, EVTX logons, journal, memory
+   structures), practice tasks + an investigation scenario on lab-linux-server / lab-windows-user, Visual Lab sims
+   (NTFS MFT, ext4 inode/extent, GPT, carving).
+2. Engine choice in Carving/Imaging UI; TestDisk agreement in Partition UI; datasets page.
+3. E01 sample verification; hash sets + YARA scan job; content keyword index.
+4. LNK/Prefetch real samples; Linux memory (needs ISF symbols); Plaso/bulk_extractor once installed by an admin.
+5. Playwright E2E in CI; large-image performance test (≥10 GB sparse image).
