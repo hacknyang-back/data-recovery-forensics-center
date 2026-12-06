@@ -206,7 +206,7 @@ def start_scenario(sid):
     from . import edu
     from .labfactory.pcaps import PCAPS
     s = edu.content()[sid]
-    cid = create_case(f"[훈련] {s['title']['ko']}", s["briefing"], kind="training")
+    cid = create_case(f"[훈련] {s['title']['ko']}", s["briefing"]["ko"], kind="training")
     out = []
     for ev in s["evidence"]:
         if ev["kind"] == "disk":

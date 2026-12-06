@@ -52,7 +52,7 @@ export function CasesPage() {
 
 /* ============================================================== Case Workspace */
 export function CasePage() {
-  const { t } = useT();
+  const { t, tt } = useT();
   const st = useSt();
   const { c, reload } = useCase();
   const [path, setPath] = useState("");
@@ -67,7 +67,7 @@ export function CasePage() {
   try { brief = JSON.parse(c.description); } catch { /* plain description */ }
   const done = c.jobs.filter((j: any) => j.status === "done").length;
   return (
-    <Page id="case" title={c.name} desc={brief?.briefing ?? (c.description || undefined)}
+    <Page id="case" title={c.name} desc={tt(brief?.briefing) || c.description || undefined}
       extra={c.kind === "training" ? <span className="chip sim">{t("교육용 실습 데이터", "training data")}</span> : <span className="chip real">{t("실제 증거", "real evidence")}</span>}
       actions={<><a className="btn ghost" href="#/pro/timeline"><Icon name="timeline" />{t("타임라인", "Timeline")}</a><a className="btn ghost" href="#/pro/reports"><Icon name="report" />{t("보고서", "Report")}</a></>}>
       <div className="grid4" style={{ marginBottom: 14 }}>

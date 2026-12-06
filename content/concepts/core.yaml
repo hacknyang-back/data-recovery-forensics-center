@@ -1,132 +1,402 @@
 - id: c-storage-basics
   level: 1
-  title: {ko: "섹터·클러스터·블록", en: "Sectors, clusters, blocks"}
+  title:
+    ko: 섹터·클러스터·블록
+    en: Sectors, clusters, blocks
   prereq: []
-  body: |
-    저장장치는 **섹터(sector)** 단위로 읽고 쓴다. 전통적으로 512바이트, 최신 디스크는 4096바이트(4Kn) 또는
-    512e(논리 512 / 물리 4096)다. 파일시스템은 여러 섹터를 묶은 **클러스터(cluster, FAT/NTFS)** 또는
-    **블록(block, ext4)** 단위로 공간을 할당한다.
+  body:
+    ko: '저장장치는 **섹터(sector)** 단위로 읽고 쓴다. 전통적으로 512바이트, 최신 디스크는 4096바이트(4Kn) 또는
 
-    - 클러스터 크기가 4 KiB이면 1바이트 파일도 4 KiB를 차지한다. 남는 공간이 **파일 슬랙(file slack)** 이다.
-    - 슬랙에는 이전에 그 클러스터를 쓰던 파일의 잔재가 남을 수 있어 포렌식 증거가 된다.
-  example: {kind: hex, caption: "LBA 0 (MBR)의 마지막 2바이트는 항상 55 AA", bytes: "55aa"}
-  misconceptions: ["삭제하면 데이터가 0으로 지워진다 → 대부분의 파일시스템은 메타데이터만 바꾼다"]
-  links: [f07-hex, f01-disk-explorer]
+      512e(논리 512 / 물리 4096)다. 파일시스템은 여러 섹터를 묶은 **클러스터(cluster, FAT/NTFS)** 또는
+
+      **블록(block, ext4)** 단위로 공간을 할당한다.
+
+
+      - 클러스터 크기가 4 KiB이면 1바이트 파일도 4 KiB를 차지한다. 남는 공간이 **파일 슬랙(file slack)** 이다.
+
+      - 슬랙에는 이전에 그 클러스터를 쓰던 파일의 잔재가 남을 수 있어 포렌식 증거가 된다.
+
+      '
+    en: 'Storage devices read and write in **sectors**: traditionally 512 bytes, on newer disks 4096 bytes (4Kn) or
+
+      512e (logical 512 / physical 4096). File systems allocate space in **clusters (FAT/NTFS)** or **blocks (ext4)**,
+
+      each a group of sectors.
+
+
+      - With 4 KiB clusters, even a 1-byte file takes 4 KiB. The leftover space is **file slack**.
+
+      - Slack can hold remnants of the file that used the cluster before, which makes it forensic evidence.
+
+      '
+  example:
+    kind: hex
+    caption:
+      ko: LBA 0 (MBR)의 마지막 2바이트는 항상 55 AA
+      en: The last 2 bytes of LBA 0 (MBR) are always 55 AA
+    bytes: 55aa
+  misconceptions:
+  - ko: 삭제하면 데이터가 0으로 지워진다 → 대부분의 파일시스템은 메타데이터만 바꾼다
+    en: Deleting zeroes the data → most file systems only change metadata
+  links:
+  - f07-hex
+  - f01-disk-explorer
 - id: c-partition-tables
   level: 1
-  title: {ko: "파티션 테이블: MBR과 GPT", en: "Partition tables: MBR & GPT"}
-  prereq: [c-storage-basics]
-  body: |
-    **MBR**: LBA 0의 오프셋 446부터 16바이트 엔트리 4개. 각 엔트리는 상태, 유형(예: 0x07 NTFS, 0x0E FAT16 LBA,
-    0x83 Linux), 시작 LBA(4바이트), 섹터 수(4바이트)를 담는다. 끝 2바이트 시그니처 `55 AA`.
-    32비트 LBA 한계로 512바이트 섹터 기준 2 TiB까지.
+  title:
+    ko: '파티션 테이블: MBR과 GPT'
+    en: 'Partition tables: MBR & GPT'
+  prereq:
+  - c-storage-basics
+  body:
+    ko: '**MBR**: LBA 0의 오프셋 446부터 16바이트 엔트리 4개. 각 엔트리는 상태, 유형(예: 0x07 NTFS, 0x0E FAT16 LBA,
 
-    **GPT**: LBA 0에 보호 MBR(유형 0xEE), LBA 1에 "EFI PART" 헤더, 이후 파티션 엔트리 배열(보통 128개 × 128바이트).
-    헤더와 엔트리에 CRC32가 있고 **디스크 끝에 백업 헤더**가 있어 손상 복구에 유리하다.
+      0x83 Linux), 시작 LBA(4바이트), 섹터 수(4바이트)를 담는다. 끝 2바이트 시그니처 `55 AA`.
 
-    파티션 엔트리가 지워져도 파일시스템 자체(부트 섹터·슈퍼블록)는 남아 있는 경우가 많다.
-    파티션 복구는 이 구조를 찾아 **원래 위치를 증명**하는 작업이다(예: FAT 부트 섹터의 hidden sectors 값 = 시작 LBA).
-  links: [f03-partition-recovery, f07-hex, p-partition]
+      32비트 LBA 한계로 512바이트 섹터 기준 2 TiB까지.
+
+
+      **GPT**: LBA 0에 보호 MBR(유형 0xEE), LBA 1에 "EFI PART" 헤더, 이후 파티션 엔트리 배열(보통 128개 × 128바이트).
+
+      헤더와 엔트리에 CRC32가 있고 **디스크 끝에 백업 헤더**가 있어 손상 복구에 유리하다.
+
+
+      파티션 엔트리가 지워져도 파일시스템 자체(부트 섹터·슈퍼블록)는 남아 있는 경우가 많다.
+
+      파티션 복구는 이 구조를 찾아 **원래 위치를 증명**하는 작업이다(예: FAT 부트 섹터의 hidden sectors 값 = 시작 LBA).
+
+      '
+    en: '**MBR**: four 16-byte entries from offset 446 of LBA 0. Each holds status, type (e.g. 0x07 NTFS, 0x0E FAT16 LBA,
+
+      0x83 Linux), start LBA (4 bytes) and sector count (4 bytes). The last 2 bytes are the signature `55 AA`.
+
+      The 32-bit LBA limit means 2 TiB with 512-byte sectors.
+
+
+      **GPT**: a protective MBR (type 0xEE) at LBA 0, the "EFI PART" header at LBA 1, then the partition entry array
+
+      (usually 128 × 128 bytes). Header and entries carry CRC32, and a **backup header at the end of the disk** helps recovery.
+
+
+      Even when the partition entries are wiped, the file system itself (boot sector, superblock) often survives.
+
+      Partition recovery finds these structures and **proves the original position** (e.g. FAT boot sector hidden sectors
+      = start LBA).
+
+      '
+  links:
+  - f03-partition-recovery
+  - f07-hex
+  - p-partition
 - id: c-fat
   level: 2
-  title: {ko: "FAT 파일시스템 구조", en: "FAT file system"}
-  prereq: [c-storage-basics]
-  body: |
-    FAT 볼륨 = 예약 영역(부트 섹터) → FAT 테이블(보통 2개 사본) → (FAT12/16) 루트 디렉터리 → 데이터 영역.
-    - **디렉터리 엔트리(32바이트)**: 8.3 이름, 속성, 타임스탬프, **시작 클러스터**, 파일 크기.
-    - **FAT**: 클러스터 번호별 다음 클러스터. `0x0000`=비어 있음, `0xFFF8–0xFFFF`=체인 끝(FAT16).
-    - 데이터 영역은 클러스터 2번부터 시작한다.
-  links: [v-fat-delete, c-deletion]
+  title:
+    ko: FAT 파일시스템 구조
+    en: FAT file system
+  prereq:
+  - c-storage-basics
+  body:
+    ko: 'FAT 볼륨 = 예약 영역(부트 섹터) → FAT 테이블(보통 2개 사본) → (FAT12/16) 루트 디렉터리 → 데이터 영역.
+
+      - **디렉터리 엔트리(32바이트)**: 8.3 이름, 속성, 타임스탬프, **시작 클러스터**, 파일 크기.
+
+      - **FAT**: 클러스터 번호별 다음 클러스터. `0x0000`=비어 있음, `0xFFF8–0xFFFF`=체인 끝(FAT16).
+
+      - 데이터 영역은 클러스터 2번부터 시작한다.
+
+      '
+    en: 'FAT volume = reserved area (boot sector) → FAT tables (usually 2 copies) → (FAT12/16) root directory → data area.
+
+      - **Directory entry (32 bytes)**: 8.3 name, attributes, timestamps, **start cluster**, file size.
+
+      - **FAT**: the next cluster for each cluster number. `0x0000` = free, `0xFFF8–0xFFFF` = end of chain (FAT16).
+
+      - The data area starts at cluster 2.
+
+      '
+  links:
+  - v-fat-delete
+  - c-deletion
 - id: c-deletion
   level: 2
-  title: {ko: "삭제는 무엇을 지우는가", en: "What deletion actually erases"}
-  prereq: [c-fat]
-  body: |
-    **FAT**: 디렉터리 엔트리 첫 바이트를 `0xE5`로 바꾸고, 그 파일의 FAT 체인을 0으로 만든다. **데이터 클러스터는 그대로**다.
-    그래서 시작 클러스터와 크기는 남지만 *다음 클러스터가 무엇이었는지*는 사라진다.
-    복구 도구는 "연속으로 저장돼 있었다"고 가정하고 읽는다 → **조각난 파일은 내용이 섞인다.**
+  title:
+    ko: 삭제는 무엇을 지우는가
+    en: What deletion actually erases
+  prereq:
+  - c-fat
+  body:
+    ko: '**FAT**: 디렉터리 엔트리 첫 바이트를 `0xE5`로 바꾸고, 그 파일의 FAT 체인을 0으로 만든다. **데이터 클러스터는 그대로**다.
 
-    **NTFS**: MFT 레코드의 in-use 플래그를 끄고 $Bitmap에서 클러스터를 해제한다. 데이터 런(run list)은 대개 남아
-    조각난 파일도 복구되는 경우가 많다.
+      그래서 시작 클러스터와 크기는 남지만 *다음 클러스터가 무엇이었는지*는 사라진다.
 
-    **ext4**: 삭제 시 inode의 extent 정보가 지워지는 경우가 많아 메타데이터 기반 복구가 어렵고, 저널·카빙에 기대게 된다.
+      복구 도구는 "연속으로 저장돼 있었다"고 가정하고 읽는다 → **조각난 파일은 내용이 섞인다.**
 
-    **덮어쓰기**: 해제된 클러스터에 새 파일이 기록되면 그 부분은 복구할 수 없다. DFC의 복구 가능성 등급(A–D)은
-    해제된 블록이 다른 파일에 재할당됐는지, 헤더·구조가 유효한지를 근거로 계산한다.
-  misconceptions: ["휴지통을 비우면 복구가 불가능하다", "SSD도 HDD와 똑같이 복구된다 → TRIM 이후엔 대부분 0으로 읽힌다"]
-  links: [v-fat-delete, f02-deleted-recovery, p-deleted-basic, p-deleted-overwrite, a-why-partial]
+
+      **NTFS**: MFT 레코드의 in-use 플래그를 끄고 $Bitmap에서 클러스터를 해제한다. 데이터 런(run list)은 대개 남아
+
+      조각난 파일도 복구되는 경우가 많다.
+
+
+      **ext4**: 삭제 시 inode의 extent 정보가 지워지는 경우가 많아 메타데이터 기반 복구가 어렵고, 저널·카빙에 기대게 된다.
+
+
+      **덮어쓰기**: 해제된 클러스터에 새 파일이 기록되면 그 부분은 복구할 수 없다. DFC의 복구 가능성 등급(A–D)은
+
+      해제된 블록이 다른 파일에 재할당됐는지, 헤더·구조가 유효한지를 근거로 계산한다.
+
+      '
+    en: '**FAT**: sets the first byte of the directory entry to `0xE5` and zeroes the file''s FAT chain. **The data clusters
+      stay as they are.**
+
+      The start cluster and size survive, but *which cluster came next* is lost.
+
+      Recovery tools assume the file was stored contiguously → **fragmented files come back with mixed content.**
+
+
+      **NTFS**: clears the in-use flag of the MFT record and frees the clusters in $Bitmap. The run list usually survives,
+
+      so even fragmented files can often be recovered.
+
+
+      **ext4**: deletion often wipes the inode''s extent information, so metadata-based recovery is hard and you rely on the
+      journal or carving.
+
+
+      **Overwriting**: once a new file is written into freed clusters, that part cannot be recovered. DFC''s recoverability
+      grades (A–D)
+
+      are computed from whether freed blocks were reallocated to another file and whether headers and structure are valid.
+
+      '
+  misconceptions:
+  - ko: 휴지통을 비우면 복구가 불가능하다
+    en: Emptying the recycle bin makes recovery impossible
+  - ko: SSD도 HDD와 똑같이 복구된다 → TRIM 이후엔 대부분 0으로 읽힌다
+    en: SSDs recover just like HDDs → after TRIM most blocks read back as zeros
+  links:
+  - v-fat-delete
+  - f02-deleted-recovery
+  - p-deleted-basic
+  - p-deleted-overwrite
+  - a-why-partial
 - id: c-carving
   level: 2
-  title: {ko: "파일 카빙", en: "File carving"}
-  prereq: [c-deletion]
-  body: |
-    파일시스템 메타데이터 없이 **데이터 자체의 시그니처**로 파일을 찾는다. 예: JPEG `FF D8 FF` … `FF D9`,
-    PNG `89 50 4E 47 0D 0A 1A 0A` … `IEND`, PDF `%PDF-` … `%%EOF`.
-    헤더–푸터 카빙은 파일이 **연속 저장**됐을 때만 정확하다. 조각난 파일은 중간에 다른 파일 내용이 끼어들어
-    시그니처는 맞아도 내용이 깨진다 → 구조 검증(디코딩)과 원본 해시 대조가 필요하다.
-    카빙 결과에는 원래 파일명·경로·타임스탬프가 없다.
-  links: [f04-carving, f05-media-recovery, p-carving]
+  title:
+    ko: 파일 카빙
+    en: File carving
+  prereq:
+  - c-deletion
+  body:
+    ko: '파일시스템 메타데이터 없이 **데이터 자체의 시그니처**로 파일을 찾는다. 예: JPEG `FF D8 FF` … `FF D9`,
+
+      PNG `89 50 4E 47 0D 0A 1A 0A` … `IEND`, PDF `%PDF-` … `%%EOF`.
+
+      헤더–푸터 카빙은 파일이 **연속 저장**됐을 때만 정확하다. 조각난 파일은 중간에 다른 파일 내용이 끼어들어
+
+      시그니처는 맞아도 내용이 깨진다 → 구조 검증(디코딩)과 원본 해시 대조가 필요하다.
+
+      카빙 결과에는 원래 파일명·경로·타임스탬프가 없다.
+
+      '
+    en: 'Finds files by **signatures in the data itself**, without file system metadata. E.g. JPEG `FF D8 FF` … `FF D9`,
+
+      PNG `89 50 4E 47 0D 0A 1A 0A` … `IEND`, PDF `%PDF-` … `%%EOF`.
+
+      Header–footer carving is only exact when the file was **stored contiguously**. In a fragmented file another file''s
+      content
+
+      gets in between: the signatures match but the content is broken → structure validation (decoding) and comparison with
+      the original hash are needed.
+
+      Carved results have no original name, path or timestamps.
+
+      '
+  links:
+  - f04-carving
+  - f05-media-recovery
+  - p-carving
 - id: c-imaging
   level: 2
-  title: {ko: "이미징과 손상 디스크", en: "Imaging and failing disks"}
-  prereq: [c-storage-basics]
-  body: |
-    분석은 원본이 아닌 **이미지**에서 한다(Image-first). 이미징 전후 해시로 동일성을 증명한다.
-    손상 디스크는 읽을수록 상태가 나빠질 수 있으므로 GNU ddrescue처럼
-    **1단계: 큰 블록으로 읽히는 곳을 먼저 확보, 오류 구역은 건너뜀 → 2단계: 남은 구역을 섹터 단위로 재시도**한다.
-    진행 상태는 **맵 파일**에 기록돼 중단 후 재개할 수 있다. 끝까지 읽지 못한 섹터는 이미지에서 0으로 채워지고 맵에 남는다.
-  links: [f06-imaging, v-ddrescue, p-imaging]
+  title:
+    ko: 이미징과 손상 디스크
+    en: Imaging and failing disks
+  prereq:
+  - c-storage-basics
+  body:
+    ko: '분석은 원본이 아닌 **이미지**에서 한다(Image-first). 이미징 전후 해시로 동일성을 증명한다.
+
+      손상 디스크는 읽을수록 상태가 나빠질 수 있으므로 GNU ddrescue처럼
+
+      **1단계: 큰 블록으로 읽히는 곳을 먼저 확보, 오류 구역은 건너뜀 → 2단계: 남은 구역을 섹터 단위로 재시도**한다.
+
+      진행 상태는 **맵 파일**에 기록돼 중단 후 재개할 수 있다. 끝까지 읽지 못한 섹터는 이미지에서 0으로 채워지고 맵에 남는다.
+
+      '
+    en: 'Analysis runs on an **image**, not the original (image first). Hashes before and after imaging prove they are identical.
+
+      A damaged disk can get worse the more it is read, so like GNU ddrescue:
+
+      **pass 1: secure what reads in large blocks and skip error areas → pass 2: retry the rest sector by sector.**
+
+      Progress is recorded in a **map file** so the job can resume. Sectors never read are filled with zeros in the image
+      and stay listed in the map.
+
+      '
+  links:
+  - f06-imaging
+  - v-ddrescue
+  - p-imaging
 - id: c-hash-integrity
   level: 1
-  title: {ko: "해시와 증거 무결성", en: "Hashes and integrity"}
+  title:
+    ko: 해시와 증거 무결성
+    en: Hashes and integrity
   prereq: []
-  body: |
-    해시는 데이터의 지문이다. 1비트만 달라져도 SHA-256 값이 완전히 달라진다(눈사태 효과).
-    증거 등록 시 MD5·SHA-1·SHA-256을 기록하고, 분석 전후 다시 계산해 **변경되지 않았음**을 증명한다.
-    MD5·SHA-1은 충돌 공격이 알려져 있어 단독 사용은 피하고 SHA-256을 함께 기록한다.
-  links: [v-hash, f14-evidence, c-legal-ethics]
+  body:
+    ko: '해시는 데이터의 지문이다. 1비트만 달라져도 SHA-256 값이 완전히 달라진다(눈사태 효과).
+
+      증거 등록 시 MD5·SHA-1·SHA-256을 기록하고, 분석 전후 다시 계산해 **변경되지 않았음**을 증명한다.
+
+      MD5·SHA-1은 충돌 공격이 알려져 있어 단독 사용은 피하고 SHA-256을 함께 기록한다.
+
+      '
+    en: 'A hash is a fingerprint of data. Change a single bit and the SHA-256 value changes completely (avalanche effect).
+
+      Record MD5, SHA-1 and SHA-256 when registering evidence, and recompute them before and after analysis to prove it **was
+      not changed**.
+
+      MD5 and SHA-1 have known collision attacks, so don''t use them alone; record SHA-256 too.
+
+      '
+  links:
+  - v-hash
+  - f14-evidence
+  - c-legal-ethics
 - id: c-memory
   level: 3
-  title: {ko: "메모리 포렌식 기초", en: "Memory forensics basics"}
-  prereq: [c-storage-basics]
-  body: |
-    메모리에는 디스크에 남지 않는 정보(실행 중 프로세스, 네트워크 연결, 복호화된 키, 주입된 코드)가 있다.
-    Volatility 3는 커널 구조(예: Windows EPROCESS 연결 리스트)를 따라가 프로세스 목록(pslist)을 만들고,
-    메모리를 스캔해(psscan) 연결이 끊긴(숨겨진) 프로세스도 찾는다. 두 결과의 차이가 은닉의 단서다.
-  links: [f08-memory]
+  title:
+    ko: 메모리 포렌식 기초
+    en: Memory forensics basics
+  prereq:
+  - c-storage-basics
+  body:
+    ko: '메모리에는 디스크에 남지 않는 정보(실행 중 프로세스, 네트워크 연결, 복호화된 키, 주입된 코드)가 있다.
+
+      Volatility 3는 커널 구조(예: Windows EPROCESS 연결 리스트)를 따라가 프로세스 목록(pslist)을 만들고,
+
+      메모리를 스캔해(psscan) 연결이 끊긴(숨겨진) 프로세스도 찾는다. 두 결과의 차이가 은닉의 단서다.
+
+      '
+    en: 'Memory holds information that never reaches the disk: running processes, network connections, decrypted keys, injected
+      code.
+
+      Volatility 3 follows kernel structures (e.g. the Windows EPROCESS linked list) to build the process list (pslist),
+
+      and scans memory (psscan) to find processes unlinked (hidden) from it. The difference between the two is a sign of hiding.
+
+      '
+  links:
+  - f08-memory
 - id: c-timestamps
   level: 2
-  title: {ko: "타임스탬프와 시간대", en: "Timestamps and time zones"}
+  title:
+    ko: 타임스탬프와 시간대
+    en: Timestamps and time zones
   prereq: []
-  body: |
-    FAT은 **로컬 시간**으로 2초 단위 기록, NTFS는 **UTC** 100ns 단위(FILETIME, 1601년 기준), ext4는 UTC 초(+나노초).
-    서로 다른 증거를 하나의 타임라인에 놓으려면 **UTC로 정규화**하고 원래 시간대를 함께 표시해야 한다.
-    MACB: Modified, Accessed, Changed(메타데이터 변경), Born(생성).
-  links: [f13-timeline, f09-windows, f10-linux, f12-browser-meta]
+  body:
+    ko: 'FAT은 **로컬 시간**으로 2초 단위 기록, NTFS는 **UTC** 100ns 단위(FILETIME, 1601년 기준), ext4는 UTC 초(+나노초).
+
+      서로 다른 증거를 하나의 타임라인에 놓으려면 **UTC로 정규화**하고 원래 시간대를 함께 표시해야 한다.
+
+      MACB: Modified, Accessed, Changed(메타데이터 변경), Born(생성).
+
+      '
+    en: 'FAT records **local time** in 2-second units, NTFS **UTC** in 100 ns units (FILETIME, since 1601), ext4 UTC seconds
+      (+ nanoseconds).
+
+      To place different evidence on one timeline, **normalize to UTC** and show the original time zone alongside.
+
+      MACB: Modified, Accessed, Changed (metadata change), Born (creation).
+
+      '
+  links:
+  - f13-timeline
+  - f09-windows
+  - f10-linux
+  - f12-browser-meta
 - id: c-network
   level: 2
-  title: {ko: "패킷과 세션", en: "Packets and sessions"}
+  title:
+    ko: 패킷과 세션
+    en: Packets and sessions
   prereq: []
-  body: |
-    패킷은 Ethernet → IP → TCP/UDP → 애플리케이션(DNS, HTTP, TLS) 순으로 **캡슐화**된다.
-    포렌식에서는 개별 패킷보다 **대화(conversation)** 와 메타데이터(DNS 질의, HTTP Host/URI, TLS SNI)가 핵심이다.
-    TLS는 내용이 암호화돼도 SNI로 접속 대상 도메인을 알 수 있다.
-  links: [f11-network, s-insider-leak]
+  body:
+    ko: '패킷은 Ethernet → IP → TCP/UDP → 애플리케이션(DNS, HTTP, TLS) 순으로 **캡슐화**된다.
+
+      포렌식에서는 개별 패킷보다 **대화(conversation)** 와 메타데이터(DNS 질의, HTTP Host/URI, TLS SNI)가 핵심이다.
+
+      TLS는 내용이 암호화돼도 SNI로 접속 대상 도메인을 알 수 있다.
+
+      '
+    en: 'Packets are **encapsulated** Ethernet → IP → TCP/UDP → application (DNS, HTTP, TLS).
+
+      In forensics, **conversations** and metadata (DNS queries, HTTP Host/URI, TLS SNI) matter more than single packets.
+
+      Even when TLS content is encrypted, the SNI reveals the destination domain.
+
+      '
+  links:
+  - f11-network
+  - s-insider-leak
 - id: c-legal-ethics
   level: 1
-  title: {ko: "법·윤리: 권한 있는 분석", en: "Legal & ethics: authorized analysis"}
+  title:
+    ko: '법·윤리: 권한 있는 분석'
+    en: 'Legal & ethics: authorized analysis'
   prereq: []
-  body: |
-    - **권한**: 분석 대상에 대한 적법한 권한(소유자 동의, 계약, 영장 등) 없이 분석하지 않는다.
-    - **개인정보**: 사건과 무관한 개인정보는 최소한으로 열람하고 보고서에 넣지 않는다.
-    - **증거 능력**: 원본 보존, 해시 기록, 증거 관리 연속성(Chain of Custody), 재현 가능한 절차가 증거의 신뢰성을 만든다.
-    국가·기관마다 법이 다르므로 실제 사건에서는 법률 전문가의 확인을 받는다. *(일반 교육 내용이며 법률 자문이 아님)*
-  links: [f14-evidence, f16-case, c-reporting]
+  body:
+    ko: '- **권한**: 분석 대상에 대한 적법한 권한(소유자 동의, 계약, 영장 등) 없이 분석하지 않는다.
+
+      - **개인정보**: 사건과 무관한 개인정보는 최소한으로 열람하고 보고서에 넣지 않는다.
+
+      - **증거 능력**: 원본 보존, 해시 기록, 증거 관리 연속성(Chain of Custody), 재현 가능한 절차가 증거의 신뢰성을 만든다.
+
+      국가·기관마다 법이 다르므로 실제 사건에서는 법률 전문가의 확인을 받는다. *(일반 교육 내용이며 법률 자문이 아님)*
+
+      '
+    en: '- **Authority**: don''t analyse without lawful authority over the target (owner consent, contract, warrant, etc.).
+
+      - **Privacy**: view personal data unrelated to the case as little as possible and keep it out of reports.
+
+      - **Admissibility**: preserving the original, recording hashes, chain of custody and reproducible procedures make evidence
+      reliable.
+
+      Laws differ by country and organisation, so get legal review in real cases. *(General education, not legal advice.)*
+
+      '
+  links:
+  - f14-evidence
+  - f16-case
+  - c-reporting
 - id: c-reporting
   level: 2
-  title: {ko: "보고서 작성", en: "Writing the report"}
-  prereq: [c-hash-integrity]
-  body: |
-    좋은 포렌식 보고서는 **사실·분석·의견을 구분**하고, 모든 결과에 출처(사용 엔진·버전·명령·입력 해시)를 붙여
-    제3자가 같은 결과를 재현할 수 있게 한다. 결론마다 뒷받침 증거를 연결한다.
-  links: [f15-reports, s-insider-leak]
+  title:
+    ko: 보고서 작성
+    en: Writing the report
+  prereq:
+  - c-hash-integrity
+  body:
+    ko: '좋은 포렌식 보고서는 **사실·분석·의견을 구분**하고, 모든 결과에 출처(사용 엔진·버전·명령·입력 해시)를 붙여
+
+      제3자가 같은 결과를 재현할 수 있게 한다. 결론마다 뒷받침 증거를 연결한다.
+
+      '
+    en: 'A good forensic report **separates facts, analysis and opinion**, and attaches provenance (engine, version, command,
+      input hash)
+
+      to every result so a third party can reproduce it. Each conclusion links to its supporting evidence.
+
+      '
+  links:
+  - f15-reports
+  - s-insider-leak

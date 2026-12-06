@@ -196,36 +196,37 @@ def triage(eid: int):
     e = _ev(eid)
     steps, facts = [], []
     if e["kind"] == "pcap":
-        return {"facts": ["네트워크 캡처"], "steps": [{"do": "network", "why": "PCAP은 네트워크 포렌식에서 분석"}]}
+        return {"facts": [{"ko": "네트워크 캡처", "en": "Network capture"}], "steps": [{"do": "network", "why": {"ko": "PCAP은 네트워크 포렌식에서 분석", "en": "Analyse PCAPs in Network Forensics"}}]}
     smart = None
     if e["is_device"]:
-        steps.append({"do": "image", "why": "실제 디바이스: 분석 전에 이미지를 먼저 만들어 원본 접근을 최소화한다"})
+        steps.append({"do": "image", "why": {"ko": "실제 디바이스: 분석 전에 이미지를 먼저 만들어 원본 접근을 최소화한다", "en": "Real device: image it before analysis to minimise access to the original"}})
         if not engines.detect("smartctl")["available"]:
-            facts.append("SMART 확인 불가(smartmontools 미설치) — 디스크 상태를 모르면 이미징을 먼저 하는 것이 안전")
+            facts.append({"ko": "SMART 확인 불가(smartmontools 미설치) — 디스크 상태를 모르면 이미징을 먼저 하는 것이 안전", "en": "SMART unavailable (smartmontools not installed): with the disk health unknown, imaging first is safest"})
         else:
             from .engines import adapters
             smart, _ = adapters.smart(e["path"])
             bad = (smart.get("reallocated") or 0) + (smart.get("pending") or 0) + (smart.get("uncorrectable") or 0)
             if smart.get("passed") is False or bad:
-                facts.append(f"SMART 경고: 재할당 {smart.get('reallocated')}, 보류 {smart.get('pending')}, "
-                             f"복구불가 {smart.get('uncorrectable')} → 스캔 금지, ddrescue 이미징 먼저")
-                steps.insert(0, {"do": "imaging", "why": "불량 섹터 징후: 읽을수록 악화될 수 있으므로 즉시 이미징"})
+                counts = f"{smart.get('reallocated')}/{smart.get('pending')}/{smart.get('uncorrectable')}"
+                facts.append({"ko": f"SMART 경고: 재할당/보류/복구불가 {counts} → 스캔 금지, ddrescue 이미징 먼저",
+                              "en": f"SMART warning: reallocated/pending/uncorrectable {counts} → don't scan, image with ddrescue first"})
+                steps.insert(0, {"do": "imaging", "why": {"ko": "불량 섹터 징후: 읽을수록 악화될 수 있으므로 즉시 이미징", "en": "Bad-sector signs: reading can make it worse, so image now"}})
             elif smart.get("error"):
-                facts.append(f"SMART 조회 실패(권한 필요할 수 있음): {str(smart['error'])[:120]}")
+                facts.append({"ko": f"SMART 조회 실패(권한 필요할 수 있음): {str(smart['error'])[:120]}", "en": f"SMART query failed (may need permissions): {str(smart['error'])[:120]}"})
             else:
-                facts.append("SMART 정상")
+                facts.append({"ko": "SMART 정상", "en": "SMART OK"})
     info = disk.filesystems(_img(e))
     if not info["volume"]["partitions"] and not any(f["fs"] for f in info["filesystems"]):
-        steps.append({"do": "partition_scan", "why": "파티션 테이블과 파일시스템을 찾지 못함 → 손실 파티션 탐색"})
+        steps.append({"do": "partition_scan", "why": {"ko": "파티션 테이블과 파일시스템을 찾지 못함 → 손실 파티션 탐색", "en": "No partition table or file system found → search for lost partitions"}})
     for f in info["filesystems"]:
         if f["encryption"]:
-            facts.append(f"오프셋 {f['offset']}: {f['encryption']} 암호화 볼륨 — 키 없이는 내용 복구 불가")
+            facts.append({"ko": f"오프셋 {f['offset']}: {f['encryption']} 암호화 볼륨 — 키 없이는 내용 복구 불가", "en": f"Offset {f['offset']}: {f['encryption']} encrypted volume, content unrecoverable without the key"})
         if f["fs"]:
-            facts.append(f"오프셋 {f['offset']}: {f['fs']} 파일시스템")
-            steps.append({"do": "deleted", "offset": f["offset"], "why": "파일시스템이 살아 있으므로 메타데이터 복구가 "
-                          "이름·경로·시간을 보존한다 — 먼저 시도"})
-    steps.append({"do": "carve", "why": "메타데이터로 찾지 못한 파일은 시그니처 카빙으로 보완"})
-    facts.append("SSD라면 TRIM으로 삭제 블록이 이미 0일 수 있음(이미지 파일은 판별 불가)")
+            facts.append({"ko": f"오프셋 {f['offset']}: {f['fs']} 파일시스템", "en": f"Offset {f['offset']}: {f['fs']} file system"})
+            steps.append({"do": "deleted", "offset": f["offset"], "why": {"ko": "파일시스템이 살아 있으므로 메타데이터 복구가 이름·경로·시간을 보존한다 — 먼저 시도",
+                          "en": "The file system is intact, so metadata recovery keeps names, paths and times. Try it first"}})
+    steps.append({"do": "carve", "why": {"ko": "메타데이터로 찾지 못한 파일은 시그니처 카빙으로 보완", "en": "Signature carving fills in files metadata can't find"}})
+    facts.append({"ko": "SSD라면 TRIM으로 삭제 블록이 이미 0일 수 있음(이미지 파일은 판별 불가)", "en": "On an SSD, TRIM may already have zeroed deleted blocks (can't tell from an image file)"})
     return {"facts": facts, "steps": steps, "fs": info, "smart": smart}
 
 
@@ -431,7 +432,7 @@ def edu_item(item_id: str):
 @app.post("/api/edu/practice/{tid}/start")
 def practice_start(tid: str):
     t = edu.content()[tid]
-    cid = services.create_case(f"[실습] {t['title']['ko']}", t["background"], kind="training")
+    cid = services.create_case(f"[실습] {t['title']['ko']}", t["background"]["ko"], kind="training")
     eid, _ = services.add_evidence(cid, services.lab_image(t["lab"]), label=t["lab"])
     return {"case_id": cid, "evidence_id": eid}
 

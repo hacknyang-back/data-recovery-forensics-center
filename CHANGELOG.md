@@ -20,6 +20,8 @@
   engine = icat, block map = grades, syslog year from mtime, IPv4 confidence instead of dropping hits.
 - Backend: `/blockmap` (+ start/end zoom, used_end), standalone `lnk`/`prefetch` evidence kinds, `/api/edu/practice/{id}/explain`,
   content API no longer exposes scenario answers or rubrics, index.html served no-cache.
+- Bilingual learning content: concepts, glossary, practice, assessment, scenario, Visual Lab text and grading/triage
+  feedback now come as {ko, en} (test keeps it that way); only grading keywords stay as matching patterns.
 - Requirements changes: none.
 
 ## 0.2.0 — 2026-12-06

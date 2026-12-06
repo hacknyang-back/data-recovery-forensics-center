@@ -30,7 +30,7 @@ const IMG = /\.(jpe?g|png|gif|bmp|webp)$/i;
 
 /* ============================================================== Disk Explorer */
 export function DiskPage() {
-  const { t } = useT();
+  const { t, tt } = useT();
   const { fs, offsets, off, setOff, evId } = useFs();
   const tri = useApi<any>(evId ? `/api/evidence/${evId}/triage` : null, [evId]);
   const map = useBlockMap(evId, off, 2048);
@@ -96,10 +96,10 @@ export function DiskPage() {
           <div className="stack" style={{ overflow: "auto" }}>
             {sel ? <Inspector f={sel} evId={evId!} off={off!} runs={runsOf.get(sel.inode)} bs={map.data?.block_size} />
               : <Panel title={t("복구 판단 지원", "What to do first")} icon="bulb">
-                <ul style={{ margin: "0 0 10px", paddingLeft: 18 }}>{tri.data?.facts.map((f: string, i: number) => <li key={i}>{f}</li>)}</ul>
+                <ul style={{ margin: "0 0 10px", paddingLeft: 18 }}>{tri.data?.facts.map((f: any, i: number) => <li key={i}>{tt(f)}</li>)}</ul>
                 <div className="stack" style={{ gap: 8 }}>{tri.data?.steps.map((s: any, i: number) => <a key={i} className="panel pad" style={{ textDecoration: "none", color: "inherit", display: "flex", gap: 10, alignItems: "center" }}
                   href={`#/pro/${s.do === "partition_scan" ? "partition" : s.do === "carve" ? "carving" : s.do}`}>
-                  <span className="chip amber">{i + 1}</span><span><b>{s.do}</b><br /><span className="muted small">{s.why}</span></span><Icon name="chev" size={16} /></a>)}</div>
+                  <span className="chip amber">{i + 1}</span><span><b>{s.do}</b><br /><span className="muted small">{tt(s.why)}</span></span><Icon name="chev" size={16} /></a>)}</div>
                 <p className="muted small" style={{ marginTop: 12 }}>{t("파일을 고르면 메타데이터·블록 위치·미리보기가 여기에 나옵니다.", "Pick a file to see its metadata, block location and preview here.")}</p>
               </Panel>}
           </div>

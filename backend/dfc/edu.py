@@ -41,7 +41,7 @@ def by_kind(kind):
 def related(item_id):
     it = content()[item_id]
     ids = dict.fromkeys(it["links"] + it["backlinks"])
-    return [{"id": i, "kind": content()[i]["kind"], "title": content()[i].get("title")} for i in ids if i in content()]
+    return [{"id": i, "kind": content()[i]["kind"], "title": content()[i].get("title") or content()[i].get("q")} for i in ids if i in content()]
 
 
 def broken_links():
@@ -73,34 +73,39 @@ def grade_practice(task_id, sub):
         bonus = [f["path"] for f in m["files"] if f["deleted"] and f not in targets and f["sha256"] in hashes]
         wrong = len(hashes - known)
         if wrong:
-            notes.append(f"정답 매니페스트와 해시가 다른 결과 {wrong}개: 덮어쓰기·조각화로 내용이 섞인 복구물 "
-                         "/ outputs whose hash matches no original (mixed or damaged content)")
+            notes.append({"ko": f"정답 매니페스트와 해시가 다른 결과 {wrong}개: 덮어쓰기·조각화로 내용이 섞인 복구물",
+                          "en": f"{wrong} outputs whose hash matches no original (mixed or damaged by overwriting/fragmentation)"})
         score = len(found) / len(targets) if targets else 0
         if bonus:
-            notes.append(f"보너스: 어려운 대상도 복구함 {bonus}")
+            notes.append({"ko": f"보너스: 어려운 대상도 복구함 {bonus}", "en": f"Bonus: also recovered hard targets {bonus}"})
     elif g["type"] == "partition":
         truth = m["partition_damage"]["true_start_lba"]
         ok = int(sub.get("start_lba", -1)) == truth
         score = 1.0 if ok else 0.0
         (found if ok else missed).append({"path": "partition start LBA", "expected": str(truth),
-                                          "why": "부트 섹터의 hidden sectors 필드와 위치를 대조하라"})
+                                          "why": {"ko": "부트 섹터의 hidden sectors 필드와 위치를 대조하라",
+                                                   "en": "Compare the boot sector's hidden sectors field with its position"}})
     elif g["type"] == "imaging":
         truth = {(b["lba"], b["count"]) for b in m["bad_sectors"]}
         got = {(int(a), int(b)) for a, b in sub.get("bad_sectors", [])}
         hit = truth & got
         score = len(hit) / len(truth)
         found = [{"path": f"LBA {a} x{n}"} for a, n in sorted(hit)]
-        missed = [{"path": f"LBA {a} x{n}", "why": "2단계(섹터 단위 재시도)까지 진행해야 범위가 정확해진다"}
+        missed = [{"path": f"LBA {a} x{n}", "why": {"ko": "2단계(섹터 단위 재시도)까지 진행해야 범위가 정확해진다",
+                                              "en": "The range is only exact after pass 2 (sector-level retries)"}}
                   for a, n in sorted(truth - got)]
     else:
         raise ValueError(g["type"])
     return record(task_id, "practice", score, {"found": found, "missed": missed, "notes": notes})
 
 
-WHY = {"recoverable": "메타데이터와 데이터가 모두 남아 있어 완전 복구 가능",
-       "fragmented": "FAT 체인이 지워져 연속 할당 가정이 깨짐 → 조각 순서를 알아야 함",
-       "partially_overwritten": "일부 클러스터가 새 파일로 덮어써짐 → 부분 복구만 가능",
-       "overwritten": "모든 클러스터가 덮어써짐 → 원본 복구 불가"}
+WHY = {"recoverable": {"ko": "메타데이터와 데이터가 모두 남아 있어 완전 복구 가능",
+                       "en": "Metadata and data both survive, so it is fully recoverable"},
+       "fragmented": {"ko": "FAT 체인이 지워져 연속 할당 가정이 깨짐 → 조각 순서를 알아야 함",
+                      "en": "The FAT chain is gone, so the contiguity assumption fails → the fragment order is needed"},
+       "partially_overwritten": {"ko": "일부 클러스터가 새 파일로 덮어써짐 → 부분 복구만 가능",
+                                 "en": "Some clusters were overwritten by a new file → only partial recovery"},
+       "overwritten": {"ko": "모든 클러스터가 덮어써짐 → 원본 복구 불가", "en": "Every cluster was overwritten → the original cannot be recovered"}}
 
 
 def grade_investigation(sid, answers):
@@ -115,7 +120,7 @@ def grade_investigation(sid, answers):
         pts = (1.0 if cited else 0.5) if ok else 0.0
         total += pts
         per.append({"id": q["id"], "correct": ok, "evidence_cited": cited, "points": pts,
-                    "feedback": q.get("explain") if not ok or not cited else "근거와 함께 정답"})
+                    "feedback": q.get("explain") if not ok or not cited else {"ko": "근거와 함께 정답", "en": "Correct, with evidence"}})
     return record(sid, "investigation", total / len(s["questions"]), {"questions": per})
 
 
@@ -137,7 +142,8 @@ def grade_assessment(answers):
     overall = sum(p["score"] for p in per) / len(per) if per else 0
     areas = {k: sum(v) / len(v) for k, v in by_area.items()}
     return record("assessment", "assessment", overall, {"items": per, "areas": areas,
-                                                         "note": "서술형은 키워드 루브릭 자동 채점(사람 검토 권장)"})
+                                                         "note": {"ko": "서술형은 키워드 루브릭 자동 채점(사람 검토 권장)",
+                                                                  "en": "Written answers are auto-graded by keyword rubric (human review recommended)"}})
 
 
 def rubric_score(rubric, text):
@@ -153,8 +159,17 @@ def grade_explain(tid, text):
     rub = t["explain"]["rubric"]
     score, hits = rubric_score(rub, text)
     return record(f"{tid}:explain", "explain", score, {
-        "covered": [k.split("|")[0] for k in hits], "missing": [k.split("|")[0] for k in rub if k not in hits],
-        "model": t["explanation"], "note": "키워드 루브릭 자동 채점 — 표현이 달라도 맞을 수 있으니 모범 설명과 직접 비교하세요"})
+        "covered": [_kw(k) for k in hits], "missing": [_kw(k) for k in rub if k not in hits],
+        "model": t["explanation"], "note": {"ko": "키워드 루브릭 자동 채점 — 표현이 달라도 맞을 수 있으니 모범 설명과 직접 비교하세요",
+                                            "en": "Auto-graded by keyword rubric. Different wording can still be right, so compare with the model explanation."}})
+
+
+def _kw(entry):
+    """Rubric entry 'ko|en|…' → display label per language (first Hangul alternative, first Latin one)."""
+    alts = entry.split("|")
+    ko = next((a for a in alts if any("가" <= ch <= "힣" for ch in a)), alts[0])
+    en = next((a for a in alts if a.isascii()), alts[0])
+    return {"ko": ko, "en": en}
 
 
 def public(it):

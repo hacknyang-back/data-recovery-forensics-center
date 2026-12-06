@@ -1,16 +1,43 @@
 - id: v-fat-delete
-  title: {ko: "FAT 파일 생성·삭제·덮어쓰기 실험실", en: "FAT create/delete/overwrite lab"}
+  title:
+    ko: FAT 파일 생성·삭제·덮어쓰기 실험실
+    en: FAT create/delete/overwrite lab
   sim: fat
-  summary: 클러스터 맵·FAT·디렉터리 엔트리·Hex가 동기화되어 삭제와 덮어쓰기에 따른 복구 가능성 변화를 보여준다.
-  simplifications: [8.3 이름만, 클러스터 32개 축소 모델, 최저 빈 클러스터 우선 할당]
-  links: [c-deletion, c-fat, p-deleted-basic, f02-deleted-recovery]
+  summary:
+    ko: 클러스터 맵·FAT·디렉터리 엔트리·Hex가 동기화되어 삭제와 덮어쓰기에 따른 복구 가능성 변화를 보여준다.
+    en: Cluster map, FAT, directory entries and hex stay in sync to show how deletion and overwriting change recoverability.
+  simplifications:
+  - ko: 8.3 이름만
+    en: 8.3 names only
+  - ko: 클러스터 32개 축소 모델
+    en: Reduced model with 32 clusters
+  - ko: 최저 빈 클러스터 우선 할당
+    en: Lowest free cluster allocated first
+  links:
+  - c-deletion
+  - c-fat
+  - p-deleted-basic
+  - f02-deleted-recovery
 - id: v-hash
-  title: {ko: "1비트 변경과 해시", en: "One bit flip vs. the hash"}
+  title:
+    ko: 1비트 변경과 해시
+    en: One bit flip vs. the hash
   sim: hash
-  summary: 바이트·비트를 바꾸면 SHA-256이 완전히 달라지는 눈사태 효과를 실제 해시 계산으로 보여준다.
-  links: [c-hash-integrity, f14-evidence]
+  summary:
+    ko: 바이트·비트를 바꾸면 SHA-256이 완전히 달라지는 눈사태 효과를 실제 해시 계산으로 보여준다.
+    en: 'Real SHA-256 calculations show the avalanche effect: change one byte or bit and the hash changes completely.'
+  links:
+  - c-hash-integrity
+  - f14-evidence
 - id: v-ddrescue
-  title: {ko: "손상 디스크 이미징 전략", en: "Imaging a failing disk"}
+  title:
+    ko: 손상 디스크 이미징 전략
+    en: Imaging a failing disk
   sim: ddrescue
-  summary: 1단계(큰 블록, 오류 건너뛰기)와 2단계(섹터 단위 재시도)가 불량 섹터 맵을 어떻게 채우는지 단계별로 본다.
-  links: [c-imaging, p-imaging, f06-imaging]
+  summary:
+    ko: 1단계(큰 블록, 오류 건너뛰기)와 2단계(섹터 단위 재시도)가 불량 섹터 맵을 어떻게 채우는지 단계별로 본다.
+    en: Step through how pass 1 (large blocks, skip errors) and pass 2 (sector-level retries) fill in the bad-sector map.
+  links:
+  - c-imaging
+  - p-imaging
+  - f06-imaging

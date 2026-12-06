@@ -1,31 +1,76 @@
 id: s-insider-leak
-title: {ko: "퇴사 예정자의 설계 문서 유출", en: "Departing employee data leak"}
+title:
+  ko: 퇴사 예정자의 설계 문서 유출
+  en: Departing employee data leak
 level: 2
 duration_min: 40
-skills: [deleted-recovery, network, timeline, reporting]
+skills:
+- deleted-recovery
+- network
+- timeline
+- reporting
 simulated: true
-briefing: |
-  A사 연구원 김OO(가명)이 퇴사 이틀 전 업무용 USB를 반납했다. 보안팀은 설계 문서 유출을 의심한다.
-  제공 증거: ① 반납된 USB 이미지 ② 해당 PC의 네트워크 캡처(PCAP). 
-  모든 데이터는 교육용으로 생성된 가상 데이터다.
+briefing:
+  ko: "A사 연구원 김OO(가명)이 퇴사 이틀 전 업무용 USB를 반납했다. 보안팀은 설계 문서 유출을 의심한다.\n제공 증거: ① 반납된 USB 이미지 ② 해당 PC의 네트워크 캡처(PCAP). \n모든 데이터는\
+    \ 교육용으로 생성된 가상 데이터다.\n"
+  en: 'Researcher Kim (pseudonym) at Company A returned a work USB stick two days before leaving. The security team suspects
+    design documents were leaked.
+
+    Evidence provided: (1) an image of the returned USB stick, (2) a network capture (PCAP) from that PC.
+
+    All data is synthetic, generated for training.
+
+    '
 evidence:
-  - {id: ev-usb, kind: disk, lab: lab-insider-usb}
-  - {id: ev-pcap, kind: pcap, generator: insider-leak}
+- id: ev-usb
+  kind: disk
+  lab: lab-insider-usb
+- id: ev-pcap
+  kind: pcap
+  generator: insider-leak
 questions:
-  - id: q1
-    q: USB에서 삭제된 설계 문서의 파일명은?
-    accept: [DESIGN.PDF]
-    explain: 삭제 파일 복구에서 _ESIGN.PDF가 보인다. FAT은 첫 글자를 0xE5로 바꾸므로 원래 첫 글자는 추정해야 한다(D).
-  - id: q2
-    q: 문서가 업로드된 외부 도메인은?
-    accept: [files.exfil-drop.example]
-    explain: DNS 질의와 HTTP Host 헤더 모두에서 같은 도메인이 보인다.
-  - id: q3
-    q: 업로드 요청의 URI 경로는?
-    accept: [/upload/design.zip]
-    explain: 네트워크 포렌식의 HTTP 요청 목록에서 확인한다.
-  - id: q4
-    q: 유출 직후 증거 인멸 시도로 볼 수 있는 행위는?
-    accept: [삭제, delete]
-    explain: 업로드 후 USB의 원본 문서를 삭제했다. 삭제 시각과 업로드 시각을 타임라인에서 비교하라.
-links: [c-network, c-deletion, c-reporting, f11-network, f16-case]
+- id: q1
+  q:
+    ko: USB에서 삭제된 설계 문서의 파일명은?
+    en: What is the file name of the design document deleted from the USB stick?
+  accept:
+  - DESIGN.PDF
+  explain:
+    ko: 삭제 파일 복구에서 _ESIGN.PDF가 보인다. FAT은 첫 글자를 0xE5로 바꾸므로 원래 첫 글자는 추정해야 한다(D).
+    en: Deleted Recovery shows _ESIGN.PDF. FAT replaces the first character with 0xE5, so the original first letter has to
+      be inferred (D).
+- id: q2
+  q:
+    ko: 문서가 업로드된 외부 도메인은?
+    en: To which external domain was the document uploaded?
+  accept:
+  - files.exfil-drop.example
+  explain:
+    ko: DNS 질의와 HTTP Host 헤더 모두에서 같은 도메인이 보인다.
+    en: The same domain appears in both the DNS queries and the HTTP Host header.
+- id: q3
+  q:
+    ko: 업로드 요청의 URI 경로는?
+    en: What is the URI path of the upload request?
+  accept:
+  - /upload/design.zip
+  explain:
+    ko: 네트워크 포렌식의 HTTP 요청 목록에서 확인한다.
+    en: Check the HTTP request list in Network Forensics.
+- id: q4
+  q:
+    ko: 유출 직후 증거 인멸 시도로 볼 수 있는 행위는?
+    en: Which action right after the leak looks like an attempt to destroy evidence?
+  accept:
+  - 삭제
+  - delete
+  explain:
+    ko: 업로드 후 USB의 원본 문서를 삭제했다. 삭제 시각과 업로드 시각을 타임라인에서 비교하라.
+    en: After the upload, the original document on the USB stick was deleted. Compare the deletion and upload times on the
+      timeline.
+links:
+- c-network
+- c-deletion
+- c-reporting
+- f11-network
+- f16-case

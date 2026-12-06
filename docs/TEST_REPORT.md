@@ -4,8 +4,9 @@ Environment: Ubuntu 22.04.5 (VMware), 2 vCPU, 3.8 GiB RAM, Python 3.10.12, TSK 4
 PhotoRec/TestDisk 7.1, GNU ddrescue 1.26, Volatility 3 2.28.2.
 
 ## Automated (`scripts/test.sh`)
-- pytest: **51 passed** — core, API (incl. answer-leak and self-explanation tests), multi-FS (incl. block map = grades,
-  zoomed window), artifacts (incl. standalone LNK/Prefetch evidence), E01 round trip.
+- pytest: **52 passed** — core, API (incl. answer-leak and self-explanation tests), multi-FS (incl. block map = grades,
+  zoomed window), artifacts (incl. standalone LNK/Prefetch evidence), E01 round trip, bilingual content check
+  (every displayed Hangul string in `content/` has an English counterpart).
 - Frontend: `tsc --noEmit` clean; production build OK.
 
 ## Verified against real engines / real data
@@ -45,7 +46,8 @@ back only by carving. Grade agreement: **17/17** on all labs with deletions.
 
 ## Browser sweep (Playwright, v0.3.0)
 31 routes × ko/en × light/dark × 1440/1024/390 CSS px = **372 page loads, 0 console errors, 0 horizontal overflow**
-(page, main area and top bar); language and theme applied on every load. Fixed in this pass: split panes wider than
+(page, main area and top bar), every page rendered; language and theme applied on every load. In English, the
+Practice flow (grade → self-explanation → model explanation) shows no Korean text. Fixed in this pass: split panes wider than
 the main area at 1024 px (now capped at a share of the width), the hex grid squeezing bytes on phones (now scrolls
 inside its panel), the top bar clipping the language switch at 390 px, Engines table, Easy wizard.
 Real jobs run on lab-fat-overwrite and shown in the UI: deleted recovery (2 files), partition scan + TestDisk

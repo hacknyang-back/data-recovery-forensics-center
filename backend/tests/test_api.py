@@ -129,3 +129,27 @@ def test_practice_self_explanation_graded_and_kept_as_note():
     assert weak["score"] == 0 and len(weak["missing"]) == 4
     notes = c.get(f"/api/cases/{cid}").json()["notes"]
     assert any(n["kind"] == "explanation" and "2048" in n["body"] for n in notes)
+
+
+def test_displayed_content_is_bilingual():
+    """Every Hangul string the UI shows comes as {ko, en}; only grading keywords (rubric/accept) may be Korean-only."""
+    import re
+    from dfc import edu
+    bad = []
+
+    def walk(x, path):
+        if isinstance(x, dict):
+            if {"ko", "en"} <= set(x):
+                assert x["en"] and not re.search("[가-힣]", x["en"]), path
+                return
+            for k, v in x.items():
+                if k not in ("rubric", "accept"):
+                    walk(v, f"{path}.{k}")
+        elif isinstance(x, list):
+            for i, v in enumerate(x):
+                walk(v, f"{path}[{i}]")
+        elif isinstance(x, str) and re.search("[가-힣]", x):
+            bad.append(path)
+    for iid, it in edu.content().items():
+        walk(it, iid)
+    assert not bad, bad[:10]

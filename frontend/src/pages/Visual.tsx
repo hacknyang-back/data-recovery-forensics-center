@@ -16,12 +16,12 @@ export default function VisualPage({ id }: { id?: string }) {
         "This is a simulation: same rules as the real engines, but the disk on screen is not real. Break things freely; in the FAT lab you can export the state as a real disk image and check it with the real engine.")}</div></div>
       <div className="grid3">{(list ?? []).map((v) => <a key={v.id} className="panel pad" href={`#/edu/visual/${v.id}`} style={{ textDecoration: "none", color: "inherit", display: "grid", gap: 8, boxShadow: "inset 3px 0 0 var(--sim)" }}>
         <div className="row"><Icon name={ICON[v.sim] ?? "visual"} size={22} /><span className="chip sim">{t("시뮬레이션", "simulation")}</span></div>
-        <b style={{ fontSize: 15 }}>{tt(v.title)}</b><span className="muted small">{v.summary}</span></a>)}</div>
+        <b style={{ fontSize: 15 }}>{tt(v.title)}</b><span className="muted small">{tt(v.summary)}</span></a>)}</div>
     </Page>
   );
   return (
-    <Page id="visual" title={tt(item.title)} desc={item.summary} actions={<a className="btn ghost" href="#/edu/visual"><Icon name="back" />Visual Lab</a>}>
-      {item.simplifications && <p className="small muted" style={{ marginTop: -6 }}><span className="chip sim">{t("단순화한 부분", "Simplified")}</span> {item.simplifications.join(" · ")}</p>}
+    <Page id="visual" title={tt(item.title)} desc={tt(item.summary)} actions={<a className="btn ghost" href="#/edu/visual"><Icon name="back" />Visual Lab</a>}>
+      {item.simplifications && <p className="small muted" style={{ marginTop: -6 }}><span className="chip sim">{t("단순화한 부분", "Simplified")}</span> {item.simplifications.map(tt).join(" · ")}</p>}
       <div className="stack" style={{ marginTop: 14 }}>
         {item.sim === "fat" && <FatSim />}
         {item.sim === "hash" && <HashSim />}

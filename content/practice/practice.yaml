@@ -1,76 +1,184 @@
 - id: p-deleted-basic
   level: 1
   lab: lab-fat-basic
-  title: {ko: "방금 지운 파일 되살리기", en: "Recover freshly deleted files"}
-  objective: 삭제된 파일을 찾아 원본과 해시가 같은 상태로 복구한다.
-  background: 사용자가 USB에서 사진 1장과 예산 문서를 실수로 지웠다. 그 뒤로 아무것도 쓰지 않았다.
+  title:
+    ko: 방금 지운 파일 되살리기
+    en: Recover freshly deleted files
+  objective:
+    ko: 삭제된 파일을 찾아 원본과 해시가 같은 상태로 복구한다.
+    en: Find the deleted files and recover them with hashes identical to the originals.
+  background:
+    ko: 사용자가 USB에서 사진 1장과 예산 문서를 실수로 지웠다. 그 뒤로 아무것도 쓰지 않았다.
+    en: A user accidentally deleted one photo and a budget document from a USB stick. Nothing was written afterwards.
   hints:
-    - 삭제 파일 복구 화면에서 파티션(오프셋 1048576)을 고르고 삭제 파일 목록을 본다.
-    - FAT은 파일 이름 첫 글자를 지운다(0xE5). 목록의 '_'로 시작하는 이름이 삭제 파일이다.
-    - 등급 A 파일을 복구한 뒤 이 과제의 '채점'에 복구 작업을 제출한다.
-  grading: {type: recover_deleted, expected: [recoverable]}
-  explanation: 삭제 후 쓰기가 없었으므로 모든 클러스터가 미할당 상태로 남아 완전 복구된다.
+  - ko: 삭제 파일 복구 화면에서 파티션(오프셋 1048576)을 고르고 삭제 파일 목록을 본다.
+    en: In Deleted Recovery, pick the partition (offset 1048576) and look at the deleted entries.
+  - ko: FAT은 파일 이름 첫 글자를 지운다(0xE5). 목록의 '_'로 시작하는 이름이 삭제 파일이다.
+    en: FAT overwrites the first character of the name (0xE5). Names starting with '_' are deleted files.
+  - ko: 등급 A 파일을 복구한 뒤 이 과제의 '채점'에 복구 작업을 제출한다.
+    en: Recover the grade A files, then submit that recovery job under this task's grading step.
+  grading:
+    type: recover_deleted
+    expected:
+    - recoverable
+  explanation:
+    ko: 삭제 후 쓰기가 없었으므로 모든 클러스터가 미할당 상태로 남아 완전 복구된다.
+    en: Nothing was written after the deletion, so every cluster stayed unallocated and the files come back complete.
   explain:
-    q: "왜 이 파일들은 원본과 해시가 같은 상태로 되살아났나요? 파일시스템이 삭제할 때 무엇을 바꾸고 무엇을 남기는지 설명하세요."
-    rubric: ["미할당|unallocated|비어|free", "클러스터|cluster|블록|block", "덮어|overwrit|쓰기가 없|no write|아무것도 쓰지", "디렉터리|directory|엔트리|entry|0xe5|메타데이터|metadata"]
-  links: [c-deletion, v-fat-delete, f02-deleted-recovery]
+    q:
+      ko: 왜 이 파일들은 원본과 해시가 같은 상태로 되살아났나요? 파일시스템이 삭제할 때 무엇을 바꾸고 무엇을 남기는지 설명하세요.
+      en: Why did these files come back with hashes identical to the originals? Explain what the file system changes on deletion
+        and what it leaves behind.
+    rubric:
+    - 미할당|unallocated|비어|free
+    - 클러스터|cluster|블록|block
+    - 덮어|overwrit|쓰기가 없|no write|아무것도 쓰지
+    - 디렉터리|directory|엔트리|entry|0xe5|메타데이터|metadata
+  links:
+  - c-deletion
+  - v-fat-delete
+  - f02-deleted-recovery
 - id: p-deleted-overwrite
   level: 2
   lab: lab-fat-overwrite
-  title: {ko: "덮어쓰기가 섞인 복구", en: "Recovery with overwrites"}
-  objective: 복구 가능한 파일만 정확히 골라 복구하고, 나머지가 왜 불가능한지 설명한다.
-  background: 파일 삭제 후 새 메모가 저장됐다. 일부 클러스터가 재사용됐다.
+  title:
+    ko: 덮어쓰기가 섞인 복구
+    en: Recovery with overwrites
+  objective:
+    ko: 복구 가능한 파일만 정확히 골라 복구하고, 나머지가 왜 불가능한지 설명한다.
+    en: Recover exactly the files that can be recovered and explain why the rest cannot.
+  background:
+    ko: 파일 삭제 후 새 메모가 저장됐다. 일부 클러스터가 재사용됐다.
+    en: After the deletion a new note was saved. Some clusters were reused.
   hints:
-    - 등급과 근거(재할당 소유자)를 읽어라.
-    - 등급 C 파일을 복구해도 원본 해시와 일치하지 않는다.
-  grading: {type: recover_deleted, expected: [recoverable]}
-  explanation: NEWNOTE.TXT가 최저 빈 클러스터부터 할당되면서 SECRET.PDF 전체와 TRIP1.JPG 앞부분을 덮어썼다.
+  - ko: 등급과 근거(재할당 소유자)를 읽어라.
+    en: Read each grade and its reasons (who reallocated the blocks).
+  - ko: 등급 C 파일을 복구해도 원본 해시와 일치하지 않는다.
+    en: Recovering a grade C file does not give back the original hash.
+  grading:
+    type: recover_deleted
+    expected:
+    - recoverable
+  explanation:
+    ko: NEWNOTE.TXT가 최저 빈 클러스터부터 할당되면서 SECRET.PDF 전체와 TRIP1.JPG 앞부분을 덮어썼다.
+    en: NEWNOTE.TXT was allocated from the lowest free cluster upward and overwrote all of SECRET.PDF and the start of TRIP1.JPG.
   explain:
-    q: "어떤 파일은 되살아났고 어떤 파일은 해시가 달랐습니다. 그 차이를 블록(클러스터) 재할당 관점에서 설명하세요."
-    rubric: ["재할당|realloc|다시 할당|reused|재사용", "덮어|overwrit", "등급|grade|c등급|grade c", "newnote|새 메모|새 파일|new file"]
-  links: [c-deletion, v-fat-delete, a-why-partial]
+    q:
+      ko: 어떤 파일은 되살아났고 어떤 파일은 해시가 달랐습니다. 그 차이를 블록(클러스터) 재할당 관점에서 설명하세요.
+      en: Some files came back intact and some had a different hash. Explain the difference in terms of block (cluster) reallocation.
+    rubric:
+    - 재할당|realloc|다시 할당|reused|재사용
+    - 덮어|overwrit
+    - 등급|grade|c등급|grade c
+    - newnote|새 메모|새 파일|new file
+  links:
+  - c-deletion
+  - v-fat-delete
+  - a-why-partial
 - id: p-carving
   level: 3
   lab: lab-fat-fragment
-  title: {ko: "조각난 파일과 카빙", en: "Fragmented files and carving"}
-  objective: 메타데이터 복구와 카빙을 모두 시도하고 어떤 파일이 왜 실패하는지 확인한다.
-  background: 단편화된 볼륨에서 사진과 문서가 삭제됐다.
+  title:
+    ko: 조각난 파일과 카빙
+    en: Fragmented files and carving
+  objective:
+    ko: 메타데이터 복구와 카빙을 모두 시도하고 어떤 파일이 왜 실패하는지 확인한다.
+    en: Try both metadata recovery and carving, and find out which files fail and why.
+  background:
+    ko: 단편화된 볼륨에서 사진과 문서가 삭제됐다.
+    en: A photo and documents were deleted from a fragmented volume.
   hints:
-    - 삭제 파일 복구의 검증 결과와 카빙 결과를 비교하라.
-    - 헤더·푸터가 맞아도 중간이 섞이면 해시가 다르다.
-  grading: {type: carve, expected: [recoverable]}
-  explanation: 연속 저장된 PDF만 두 방법 모두로 복구된다. JPEG/PNG는 조각나 있어 단순 헤더-푸터 카빙과 FAT 연속 가정이 모두 실패한다.
+  - ko: 삭제 파일 복구의 검증 결과와 카빙 결과를 비교하라.
+    en: Compare the verification results of Deleted Recovery with the carving results.
+  - ko: 헤더·푸터가 맞아도 중간이 섞이면 해시가 다르다.
+    en: Even with a valid header and footer, mixed-in middle data changes the hash.
+  grading:
+    type: carve
+    expected:
+    - recoverable
+  explanation:
+    ko: 연속 저장된 PDF만 두 방법 모두로 복구된다. JPEG/PNG는 조각나 있어 단순 헤더-푸터 카빙과 FAT 연속 가정이 모두 실패한다.
+    en: Only the contiguously stored PDF comes back with both methods. The JPEG/PNG are fragmented, so header–footer carving
+      and FAT's contiguity assumption both fail.
   explain:
-    q: "헤더와 푸터가 맞는데도 복구된 사진의 해시가 원본과 다른 이유는 무엇인가요?"
-    rubric: ["조각|fragment", "연속|contiguous|이어", "헤더|header|푸터|footer|시그니처|signature", "해시|hash|섞|mixed|순서|order"]
-  links: [c-carving, f04-carving]
+    q:
+      ko: 헤더와 푸터가 맞는데도 복구된 사진의 해시가 원본과 다른 이유는 무엇인가요?
+      en: Why does a recovered photo have a different hash from the original even though its header and footer are correct?
+    rubric:
+    - 조각|fragment
+    - 연속|contiguous|이어
+    - 헤더|header|푸터|footer|시그니처|signature
+    - 해시|hash|섞|mixed|순서|order
+  links:
+  - c-carving
+  - f04-carving
 - id: p-partition
   level: 2
   lab: lab-fat-partition
-  title: {ko: "사라진 파티션 찾기", en: "Find the vanished partition"}
-  objective: 지워진 파티션의 시작 LBA를 찾아 근거와 함께 제시한다.
-  background: 파티션 테이블 엔트리가 0으로 지워진 USB. 파일시스템은 손대지 않았다.
+  title:
+    ko: 사라진 파티션 찾기
+    en: Find the vanished partition
+  objective:
+    ko: 지워진 파티션의 시작 LBA를 찾아 근거와 함께 제시한다.
+    en: Find the start LBA of the wiped partition and present the evidence for it.
+  background:
+    ko: 파티션 테이블 엔트리가 0으로 지워진 USB. 파일시스템은 손대지 않았다.
+    en: A USB stick whose partition table entry was zeroed. The file system itself was not touched.
   hints:
-    - 파티션 복구 화면에서 스캔을 실행한다.
-    - 후보의 hidden sectors 값과 실제 위치가 같으면 강한 근거다.
-  grading: {type: partition}
-  explanation: FAT 부트 섹터가 LBA 2048에 있고 hidden sectors=2048로 일치한다.
+  - ko: 파티션 복구 화면에서 스캔을 실행한다.
+    en: Run the scan in Partition Recovery.
+  - ko: 후보의 hidden sectors 값과 실제 위치가 같으면 강한 근거다.
+    en: A candidate whose hidden-sectors value equals its actual position is strong evidence.
+  grading:
+    type: partition
+  explanation:
+    ko: FAT 부트 섹터가 LBA 2048에 있고 hidden sectors=2048로 일치한다.
+    en: The FAT boot sector is at LBA 2048 and its hidden sectors field is 2048 as well.
   explain:
-    q: "찾은 시작 위치가 맞다고 판단한 근거를 설명하세요. 파티션 테이블이 지워졌는데도 왜 찾을 수 있었나요?"
-    rubric: ["부트 섹터|boot sector|bpb", "hidden|숨은 섹터|히든", "2048", "파티션 테이블|partition table|mbr"]
-  links: [c-partition-tables, f03-partition-recovery]
+    q:
+      ko: 찾은 시작 위치가 맞다고 판단한 근거를 설명하세요. 파티션 테이블이 지워졌는데도 왜 찾을 수 있었나요?
+      en: What makes you confident the start position you found is right? Why could it be found even though the partition
+        table was wiped?
+    rubric:
+    - 부트 섹터|boot sector|bpb
+    - hidden|숨은 섹터|히든
+    - '2048'
+    - 파티션 테이블|partition table|mbr
+  links:
+  - c-partition-tables
+  - f03-partition-recovery
 - id: p-imaging
   level: 3
   lab: lab-fat-badsectors
-  title: {ko: "불량 섹터 디스크 이미징", en: "Image a disk with bad sectors"}
-  objective: 손상 디스크를 이미징하고 읽을 수 없는 섹터 범위를 정확히 보고한다.
-  background: 실습 이미지에 불량 섹터가 시뮬레이션되어 있다(교육용 시뮬레이션).
+  title:
+    ko: 불량 섹터 디스크 이미징
+    en: Image a disk with bad sectors
+  objective:
+    ko: 손상 디스크를 이미징하고 읽을 수 없는 섹터 범위를 정확히 보고한다.
+    en: Image a damaged disk and report the unreadable sector ranges exactly.
+  background:
+    ko: 실습 이미지에 불량 섹터가 시뮬레이션되어 있다(교육용 시뮬레이션).
+    en: The lab image carries simulated bad sectors (educational simulation).
   hints:
-    - 디스크 이미징에서 '실습 불량 섹터 시뮬레이션'을 켜고 실행한다.
-    - 1단계만으로는 64 KiB 블록 단위로 넓게 표시된다. 2단계 결과를 제출하라.
-  grading: {type: imaging}
-  explanation: 2단계 섹터 재시도가 불량 범위를 실제 섹터 단위로 좁힌다.
+  - ko: 디스크 이미징에서 '실습 불량 섹터 시뮬레이션'을 켜고 실행한다.
+    en: In Disk Imaging, turn on 'Simulate the lab image's defined bad sectors' and run it.
+  - ko: 1단계만으로는 64 KiB 블록 단위로 넓게 표시된다. 2단계 결과를 제출하라.
+    en: Pass 1 alone marks wide 64 KiB blocks. Submit the pass-2 result.
+  grading:
+    type: imaging
+  explanation:
+    ko: 2단계 섹터 재시도가 불량 범위를 실제 섹터 단위로 좁힌다.
+    en: Pass 2 retries sector by sector and narrows the bad range down to the actual sectors.
   explain:
-    q: "왜 분석보다 이미징을 먼저 했고, 2단계 재시도는 불량 범위를 어떻게 좁혔나요?"
-    rubric: ["악화|나빠|degrad|worse|손상이 커", "섹터 단위|sector by sector|per sector|섹터별", "맵|map|재개|resume", "1단계|first pass|pass 1|큰 블록|large block|64"]
-  links: [c-imaging, v-ddrescue, f06-imaging]
+    q:
+      ko: 왜 분석보다 이미징을 먼저 했고, 2단계 재시도는 불량 범위를 어떻게 좁혔나요?
+      en: Why image before analysing, and how did the pass-2 retries narrow the bad range?
+    rubric:
+    - 악화|나빠|degrad|worse|손상이 커
+    - 섹터 단위|sector by sector|per sector|섹터별
+    - 맵|map|재개|resume
+    - 1단계|first pass|pass 1|큰 블록|large block|64
+  links:
+  - c-imaging
+  - v-ddrescue
+  - f06-imaging

@@ -24,7 +24,7 @@ export function Related({ items }: { items: any[] }) {
   if (!items?.length) return null;
   return <Panel title={t("이어서 볼 것", "Keep going")} icon="link">
     <div style={{ display: "grid", gap: 6 }}>{items.map((r) => <a key={r.id} href={hrefOf(r)} className="row" style={{ textDecoration: "none", color: "inherit", padding: "4px 0" }}>
-      <Icon name={KIND[r.kind]?.[2] ?? "file"} size={16} /><span style={{ flex: 1 }}>{tt(r.title) || r.id}</span><span className={`chip ${r.kind === "visuals" ? "sim" : r.kind === "practice" ? "real" : ""}`}>{t(KIND[r.kind]?.[0] ?? r.kind, KIND[r.kind]?.[1] ?? r.kind)}</span></a>)}</div>
+      <Icon name={KIND[r.kind]?.[2] ?? "file"} size={16} /><span style={{ flex: 1 }}>{tt(r.title) || tt(r.q) || r.id}</span><span className={`chip ${r.kind === "visuals" ? "sim" : r.kind === "practice" ? "real" : ""}`}>{t(KIND[r.kind]?.[0] ?? r.kind, KIND[r.kind]?.[1] ?? r.kind)}</span></a>)}</div>
   </Panel>;
 }
 
@@ -39,7 +39,7 @@ export function LearnPage({ id }: { id?: string }) {
   const seen = useMemo(() => new Set<string>(JSON.parse(localStorage.getItem("dfc.seen") ?? "[]")), [id]);
   useEffect(() => { if (id && item?.kind === "concepts") { seen.add(id); localStorage.setItem("dfc.seen", JSON.stringify([...seen])); } }, [id, item]);
   if (id && item) {
-    if (item.kind === "glossary") return <Page id="learn" title={tt(item.term)} desc={item.def} actions={<a className="btn ghost" href="#/edu/learn"><Icon name="back" />Learning Center</a>}><Related items={item.related} /></Page>;
+    if (item.kind === "glossary") return <Page id="learn" title={tt(item.term)} desc={tt(item.def)} actions={<a className="btn ghost" href="#/edu/learn"><Icon name="back" />Learning Center</a>}><Related items={item.related} /></Page>;
     const idx = (concepts ?? []).findIndex((c) => c.id === id);
     const next = concepts?.[idx + 1];
     return (
@@ -48,12 +48,12 @@ export function LearnPage({ id }: { id?: string }) {
         actions={<a className="btn ghost" href="#/edu/learn"><Icon name="back" />{t("개념 지도", "Concept map")}</a>}>
         <div className="grid2" style={{ gridTemplateColumns: "minmax(0, 1fr) 340px", alignItems: "start" }}>
           <div className="stack">
-            <Panel><Md src={item.body} /></Panel>
-            {item.example && <Lens title={t("실제 바이트로 보기", "See it in real bytes")} sub={item.example.caption}>
+            <Panel><Md src={tt(item.body)} /></Panel>
+            {item.example && <Lens title={t("실제 바이트로 보기", "See it in real bytes")} sub={tt(item.example.caption)}>
               <div className="hexv"><div className="r">{(item.example.bytes.match(/../g) ?? []).map((b: string, i: number) => <span key={i} className={`b f ${i % 16 === 7 ? "g" : ""}`}>{b}</span>)}</div></div>
             </Lens>}
             {item.misconceptions?.length > 0 && <Panel title={t("흔한 오해", "Common misconceptions")} icon="alert">
-              {item.misconceptions.map((m: string, i: number) => <div key={i} className="row" style={{ alignItems: "flex-start", padding: "4px 0" }}><span className="chip bad">✕</span><span style={{ flex: 1 }}>{m}</span></div>)}
+              {item.misconceptions.map((m: any, i: number) => <div key={i} className="row" style={{ alignItems: "flex-start", padding: "4px 0" }}><span className="chip bad">✕</span><span style={{ flex: 1 }}>{tt(m)}</span></div>)}
             </Panel>}
             <div className="say"><Cat mood="think" /><div className="bubble">{t("읽기만 하면 금방 잊어요. 오른쪽의 Visual Lab에서 직접 바꿔 보고, Practice Lab에서 실제 이미지로 확인한 뒤, 왜 그런지 자기 말로 설명해 보세요.",
               "Reading alone fades fast. Change it yourself in a Visual Lab, confirm it on a real image in Practice Lab, then explain why in your own words.")}</div></div>
@@ -80,9 +80,9 @@ export function LearnPage({ id }: { id?: string }) {
               {(c.links ?? []).some((l: string) => done.includes(l)) && <span className="chip ok">{t("실습 통과", "practice passed")}</span>}</a>)}</div>
           </Panel>)}</div>
           <Panel title={t("용어 사전", "Glossary")} icon="tag" right={<input className="in" aria-label={t("용어 검색", "search terms")} placeholder={t("검색", "Search")} value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 160 }} />}>
-            <div className="scroll" style={{ maxHeight: 640 }}>{(terms ?? []).filter((g) => (g.term.ko + g.term.en + g.def).toLowerCase().includes(q.toLowerCase())).map((g) =>
+            <div className="scroll" style={{ maxHeight: 640 }}>{(terms ?? []).filter((g) => (g.term.ko + g.term.en + tt(g.def)).toLowerCase().includes(q.toLowerCase())).map((g) =>
               <div key={g.id} style={{ padding: "8px 0", borderBottom: "1px solid var(--border)" }}><b>{g.term.ko}</b> <span className="muted">{g.term.en}</span>
-                <div className="small">{g.def} {g.links[0] && <a href={`#/edu/learn/${g.links[0]}`}>{t("개념", "concept")}</a>}</div></div>)}</div>
+                <div className="small">{tt(g.def)} {g.links[0] && <a href={`#/edu/learn/${g.links[0]}`}>{t("개념", "concept")}</a>}</div></div>)}</div>
           </Panel>
         </div>
       </div>
@@ -180,7 +180,7 @@ function Wizard({ w }: { w: any }) {
               </form>
             </div>}
             {step === "check" && tri.data && <div className="stack">
-              <ul style={{ margin: 0, paddingLeft: 18 }}>{tri.data.facts.map((f: string, k: number) => <li key={k}>{f}</li>)}</ul>
+              <ul style={{ margin: 0, paddingLeft: 18 }}>{tri.data.facts.map((f: any, k: number) => <li key={k}>{tt(f)}</li>)}</ul>
               <p style={{ margin: 0 }}><b>{t("추천 순서", "Recommended order")}</b>: {tri.data.steps.map((s: any) => s.do).join(" → ")}</p></div>}
             {step === "image" && <><button className="btn" onClick={() => run("image", { evidence_id: ev, simulate_lab: cur?.kind === "training" })}><Icon name="imaging" />{t("복제본 만들기", "Make the copy")}</button><JobBar job={job} />
               {job?.status === "done" && <p className="chip ok">{t("복제 완료", "Copy done")} · SHA-256 {job.result.sha256?.slice(0, 16)}…</p>}</>}
@@ -241,7 +241,7 @@ export function PracticePage({ id }: { id?: string }) {
       <div className="grid3">{(tasks ?? []).sort((a, b) => a.level - b.level).map((x) => { const b = best(x.id), e = best(`${x.id}:explain`);
         return <a key={x.id} href={`#/edu/practice/${x.id}`} className="panel pad" style={{ textDecoration: "none", color: "inherit", display: "grid", gap: 8, boxShadow: b != null && b >= .7 ? "inset 3px 0 0 var(--ok)" : undefined }}>
           <div className="row" style={{ justifyContent: "space-between" }}><Dots n={x.level} /><span className="chip real">{t("실제 이미지", "real image")}</span></div>
-          <b style={{ fontSize: 15 }}>{tt(x.title)}</b><span className="muted small">{x.objective}</span>
+          <b style={{ fontSize: 15 }}>{tt(x.title)}</b><span className="muted small">{tt(x.objective)}</span>
           <div className="row small" style={{ gap: 6 }}>{b != null ? <span className={`chip ${b >= .7 ? "ok" : "warn"}`}>{t("결과", "result")} {Math.round(b * 100)}%</span> : <span className="chip outline">{t("미도전", "not tried")}</span>}
             {e != null && <span className={`chip ${e >= .75 ? "ok" : "warn"}`}>{t("설명", "explain")} {Math.round(e * 100)}%</span>}</div></a>; })}</div>
     </Page>
@@ -255,13 +255,13 @@ export function PracticePage({ id }: { id?: string }) {
   const TOOL: Record<string, [string, string, string]> = { deleted: ["삭제 파일 복구", "Deleted Recovery", "undelete"], disk: ["디스크 탐색기", "Disk Explorer", "disk"], hex: ["Hex 뷰어", "Hex viewer", "hex"],
     carving: ["파일 카빙", "File Carving", "carve"], partition: ["파티션 복구", "Partition Recovery", "partition"], imaging: ["디스크 이미징", "Disk Imaging", "imaging"] };
   return (
-    <Page id="practice" title={tt(item.title)} extra={<span className="chip real">{t("실제 이미지 · 실제 엔진", "real image · real engine")}</span>} desc={item.objective}
+    <Page id="practice" title={tt(item.title)} extra={<span className="chip real">{t("실제 이미지 · 실제 엔진", "real image · real engine")}</span>} desc={tt(item.objective)}
       actions={<a className="btn ghost" href="#/edu/practice"><Icon name="back" />Practice Lab</a>}>
       <Steps items={PHASES.map((p) => t(...p))} at={Math.min(phase, 3)} />
       <div className="grid2" style={{ gridTemplateColumns: "minmax(0, 1fr) 340px", alignItems: "start" }}>
         <div className="stack">
           <Panel title={t("1. 상황 이해", "1. Understand the situation")} icon="learn">
-            <p style={{ marginTop: 0 }}>{item.background}</p>
+            <p style={{ marginTop: 0 }}>{tt(item.background)}</p>
             <p className="small muted" style={{ marginBottom: 0 }}>{t("제공 자료", "Provided")}: <span className="mono">{item.lab}.img</span> · {t("같은 시드로 언제나 같은 이미지가 만들어집니다", "always the same image from the same seed")}</p>
           </Panel>
           <Panel title={t("2. 실제 도구로 풀기", "2. Solve with the real tools")} icon="bench">
@@ -273,7 +273,7 @@ export function PracticePage({ id }: { id?: string }) {
                 <span className="small muted">{t(`이 사건의 완료된 작업: 복구·카빙 ${recJobs.length}개${imgJob ? ", 이미징 1개" : ""}`, `Finished jobs in this case: ${recJobs.length} recovery/carving${imgJob ? ", 1 imaging" : ""}`)}</span>
               </div>}
             <div style={{ marginTop: 14 }}>
-              {item.hints.slice(0, hints).map((h: string, k: number) => <div key={k} className="learn" style={{ marginBottom: 6 }}><Icon name="bulb" /><span><b>{t("힌트", "Hint")} {k + 1}</b> · {h}</span></div>)}
+              {item.hints.slice(0, hints).map((h: any, k: number) => <div key={k} className="learn" style={{ marginBottom: 6 }}><Icon name="bulb" /><span><b>{t("힌트", "Hint")} {k + 1}</b> · {tt(h)}</span></div>)}
               {hints < item.hints.length && <button className="btn ghost small" onClick={() => setHints(hints + 1)}><Icon name="bulb" />{t(`힌트 보기 (${hints}/${item.hints.length})`, `Show a hint (${hints}/${item.hints.length})`)}</button>}
             </div>
           </Panel>
@@ -287,25 +287,25 @@ export function PracticePage({ id }: { id?: string }) {
               <div className="row"><Cat mood={res.score >= .7 ? "found" : "lost"} size={48} /><b style={{ fontSize: 26 }}>{Math.round(res.score * 100)}{t("점", "%")}</b>
                 <span className="muted small">{t("정답 매니페스트(원본 해시)와 비교", "compared against the answer manifest (original hashes)")}</span></div>
               {res.found.map((f: any, k: number) => <div key={k} className="row small"><span className="chip ok">{t("찾음", "found")}</span><span className="mono">{f.path}</span></div>)}
-              {res.missed.map((f: any, k: number) => <div key={k} className="row small"><span className="chip bad">{t("놓침", "missed")}</span><span className="mono">{f.path}</span><span className="muted">{f.why}</span></div>)}
-              {res.notes.map((n: string, k: number) => <p key={k} className="muted small" style={{ margin: 0 }}>{n}</p>)}
+              {res.missed.map((f: any, k: number) => <div key={k} className="row small"><span className="chip bad">{t("놓침", "missed")}</span><span className="mono">{f.path}</span><span className="muted">{tt(f.why)}</span></div>)}
+              {res.notes.map((n: any, k: number) => <p key={k} className="muted small" style={{ margin: 0 }}>{tt(n)}</p>)}
             </div>}
           </Panel>
           <Panel title={t("4. 왜 그런지 설명하기", "4. Explain why")} icon="bulb">
             {!res ? <p className="muted" style={{ margin: 0 }}>{t("채점을 받은 뒤에 열립니다. 결과를 보고 원인을 스스로 설명해야 진짜로 이해한 것입니다.", "Opens after grading. Explaining the cause yourself is how you know you understood.")}</p>
               : item.explain ? <div className="stack">
-                <b>{item.explain.q}</b>
+                <b>{tt(item.explain.q)}</b>
                 <textarea className="in" rows={5} value={why} onChange={(e) => setWhy(e.target.value)} aria-label={t("내 설명", "my explanation")}
                   placeholder={t("내 말로 설명하세요. 무엇을 봤고(근거), 그래서 어떤 일이 있었는지(원인).", "In your own words: what you saw (evidence) and what therefore happened (cause).")} />
                 <div className="row"><button className="btn" disabled={why.trim().length < 15} onClick={async () => setEx(await api(`/api/edu/practice/${id}/explain`, { body: { text: why, case_id: myCase?.id } }))}><Icon name="check" />{t("설명 제출", "Submit explanation")}</button>
                   {myCase && <span className="muted small">{t("제출한 설명은 실습 사건의 메모(발견 사항)로도 저장됩니다.", "Your explanation is also saved as a finding in the training case notes.")}</span>}</div>
                 {ex && <div className="grid2">
                   <div className="panel pad"><div className="row" style={{ marginBottom: 6 }}><b>{t("내 설명이 다룬 핵심", "Key ideas you covered")}</b><span className={`chip ${ex.score >= .75 ? "ok" : "warn"}`}>{Math.round(ex.score * 100)}%</span></div>
-                    <div className="row" style={{ gap: 4 }}>{ex.covered.map((k: string) => <span key={k} className="chip ok"><Icon name="check" />{k}</span>)}{ex.missing.map((k: string) => <span key={k} className="chip outline">{k}?</span>)}</div>
-                    <p className="muted small" style={{ marginBottom: 0 }}>{ex.note}</p></div>
-                  <div className="panel pad" style={{ boxShadow: "inset 3px 0 0 var(--amber)" }}><b>{t("모범 설명", "Model explanation")}</b><p style={{ marginBottom: 0 }}>{ex.model}</p></div>
+                    <div className="row" style={{ gap: 4 }}>{ex.covered.map((k: any) => <span key={tt(k)} className="chip ok"><Icon name="check" />{tt(k)}</span>)}{ex.missing.map((k: any) => <span key={tt(k)} className="chip outline">{tt(k)}?</span>)}</div>
+                    <p className="muted small" style={{ marginBottom: 0 }}>{tt(ex.note)}</p></div>
+                  <div className="panel pad" style={{ boxShadow: "inset 3px 0 0 var(--amber)" }}><b>{t("모범 설명", "Model explanation")}</b><p style={{ marginBottom: 0 }}>{tt(ex.model)}</p></div>
                 </div>}
-              </div> : <div className="learn"><Icon name="bulb" /><span><b>{t("해설", "Explanation")}</b>: {item.explanation}</span></div>}
+              </div> : <div className="learn"><Icon name="bulb" /><span><b>{t("해설", "Explanation")}</b>: {tt(item.explanation)}</span></div>}
           </Panel>
         </div>
         <div className="stack" style={{ position: "sticky", top: 16 }}><Related items={item.related} /></div>
@@ -331,7 +331,7 @@ export function InvestigationPage({ id }: { id?: string }) {
       desc={<span className="row"><Dots n={s.level} /> {s.duration_min}{t("분", " min")} · {s.skills.join(", ")}</span>}>
       <div className="grid2" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.2fr)", alignItems: "start" }}>
         <div className="stack">
-          <Panel title={t("사건 개요", "Briefing")} icon="cases"><Md src={s.briefing} />
+          <Panel title={t("사건 개요", "Briefing")} icon="cases"><Md src={tt(s.briefing)} />
             {!mine ? <button className="btn" onClick={async () => { const r = await api(`/api/edu/scenario/${s.id}/start`, { method: "POST" }); st.setCaseId(r.case_id); st.setEvId(r.evidence[0]); st.refresh(); }}><Icon name="play" />{t("사건 맡기 (증거 생성)", "Take the case (creates evidence)")}</button>
               : <a className="btn ghost" href="#/pro/case"><Icon name="workspace" />{t("사건 작업공간에서 조사", "Investigate in the case workspace")}</a>}</Panel>
           <Lens title={t("증거 보드", "Evidence board")} sub={t("질문에 답할 때 근거로 연결할 증거", "Evidence to cite when answering")}>
@@ -345,13 +345,13 @@ export function InvestigationPage({ id }: { id?: string }) {
         <Panel title={t("조사 질문", "Questions")} icon="investigate" sub={t("근거 없는 정답은 절반 점수", "correct without cited evidence = half credit")}>
           <div className="stack">{s.questions.map((q: any, n: number) => { const r = res?.questions.find((x: any) => x.id === q.id);
             return <div key={q.id} className="panel pad" style={{ boxShadow: r ? `inset 3px 0 0 ${r.correct ? (r.evidence_cited ? "var(--ok)" : "var(--warn)") : "var(--danger)"}` : undefined }}>
-              <p style={{ margin: "0 0 8px" }}><b>Q{n + 1}.</b> {q.q}</p>
+              <p style={{ margin: "0 0 8px" }}><b>Q{n + 1}.</b> {tt(q.q)}</p>
               <input className="in" style={{ width: "100%" }} aria-label={`Q${n + 1}`} value={ans[q.id]?.answer ?? ""} placeholder={t("결론", "Your conclusion")}
                 onChange={(e) => setAns({ ...ans, [q.id]: { evidence: ans[q.id]?.evidence ?? [], answer: e.target.value } })} />
               <div className="row" style={{ marginTop: 8, gap: 6 }}><span className="muted small">{t("근거", "Evidence")}:</span>
                 {s.evidence.map((ev: any) => { const on = ans[q.id]?.evidence?.includes(ev.id) ?? false;
                   return <button key={ev.id} className={`chip ${on ? "amber on" : "outline"}`} aria-pressed={on} onClick={() => cite(q.id, ev.id, !on)}><Icon name="link" />{ev.id}</button>; })}</div>
-              {r && <p className="small" style={{ margin: "8px 0 0" }}><span className={`chip ${r.correct ? "ok" : "bad"}`}>{r.points}</span> {r.feedback}</p>}
+              {r && <p className="small" style={{ margin: "8px 0 0" }}><span className={`chip ${r.correct ? "ok" : "bad"}`}>{r.points}</span> {tt(r.feedback)}</p>}
             </div>; })}
             <div className="row"><button className="btn" onClick={async () => setRes(await api(`/api/edu/scenario/${s.id}/grade`, { body: { answers: ans } }))}><Icon name="check" />{t("결론 제출", "Submit conclusions")}</button>
               {res && <><Cat mood={res.score >= .7 ? "found" : "think"} size={40} /><b style={{ fontSize: 22 }}>{Math.round(res.score * 100)}{t("점", "%")}</b></>}</div>
@@ -378,15 +378,15 @@ export function AssessmentPage() {
         <p className="muted" style={{ margin: 0 }}>{t("서술형은 결과가 아니라 '왜'를 묻습니다. 키워드 루브릭으로 자동 채점하며, 사람의 검토를 권장합니다.", "Written items ask 'why', not 'what'. They are auto-graded with a keyword rubric; human review is recommended.")}</p>
         {(items ?? []).map((q, k) => { const r = res?.items.find((x: any) => x.id === q.id);
           return <Panel key={q.id} style={r ? { boxShadow: `inset 3px 0 0 ${r.score >= .75 ? "var(--ok)" : r.score > 0 ? "var(--warn)" : "var(--danger)"}` } : undefined}>
-            <p style={{ marginTop: 0 }}><b>{k + 1}.</b> {q.q} <span className="chip">{q.area}</span> {q.type !== "mcq" && <span className="chip amber">{t("서술", "written")}</span>}</p>
-            {q.type === "mcq" ? <div style={{ display: "grid", gap: 6 }}>{q.options.map((o: string, j: number) => <label key={j} className="row" style={{ padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 8, cursor: "pointer", background: ans[q.id] === j ? "var(--amber-soft)" : undefined }}>
-              <input type="radio" name={q.id} checked={ans[q.id] === j} onChange={() => setAns({ ...ans, [q.id]: j })} /> {o}</label>)}</div>
+            <p style={{ marginTop: 0 }}><b>{k + 1}.</b> {tt(q.q)} <span className="chip">{q.area}</span> {q.type !== "mcq" && <span className="chip amber">{t("서술", "written")}</span>}</p>
+            {q.type === "mcq" ? <div style={{ display: "grid", gap: 6 }}>{q.options.map((o: any, j: number) => <label key={j} className="row" style={{ padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 8, cursor: "pointer", background: ans[q.id] === j ? "var(--amber-soft)" : undefined }}>
+              <input type="radio" name={q.id} checked={ans[q.id] === j} onChange={() => setAns({ ...ans, [q.id]: j })} /> {tt(o)}</label>)}</div>
               : <textarea className="in" rows={3} style={{ width: "100%" }} value={ans[q.id] ?? ""} onChange={(e) => setAns({ ...ans, [q.id]: e.target.value })} aria-label={`Q${k + 1}`} placeholder={t("자기 말로 설명하세요", "Explain in your own words")} />}
-            {r && <div className="learn" style={{ marginTop: 10, marginBottom: 0 }}><Icon name="bulb" /><span><b>{Math.round(r.score * 100)}%</b> — {r.explain}
+            {r && <div className="learn" style={{ marginTop: 10, marginBottom: 0 }}><Icon name="bulb" /><span><b>{Math.round(r.score * 100)}%</b> — {tt(r.explain)}
               {r.review.length > 0 && <> · {t("복습", "Review")}: {r.review.map((l: string) => <a key={l} href={l.startsWith("c-") ? `#/edu/learn/${l}` : l.startsWith("v-") ? `#/edu/visual/${l}` : `#/edu/practice/${l}`} style={{ marginRight: 6 }}>{l}</a>)}</>}</span></div>}
           </Panel>; })}
         <div className="row"><button className="btn" onClick={async () => { setRes(await api("/api/edu/assessment/grade", { body: { answers: ans } })); setTab("map"); }}><Icon name="check" />{t("채점", "Grade")}</button>
-          {res && <span className="muted small">{res.note}</span>}</div>
+          {res && <span className="muted small">{tt(res.note)}</span>}</div>
       </div>}
       {tab === "map" && <div className="grid2" style={{ alignItems: "start" }}>
         <Lens title={t("영역별 역량", "Competency by area")} sub={t("마지막 평가 기준 · 70% 미만은 주황", "from the latest assessment · amber below 70%")}>
