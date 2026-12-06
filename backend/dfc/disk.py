@@ -46,6 +46,17 @@ def image_kind(path):
         return "e01"
     if head.startswith(b"\xd4\xc3\xb2\xa1") or head.startswith(b"\x0a\x0d\x0d\x0a") or head.startswith(b"\xa1\xb2\xc3\xd4"):
         return "pcap"
+    if head.startswith(b"ElfFile\0"):
+        return "evtx"
+    if head.startswith(b"regf"):
+        return "registry"
+    if head.startswith(b"SQLite f"):
+        return "sqlite"
+    if head.startswith(b"LPKSHHRH"):
+        return "journal"
+    if str(path).lower().endswith((".mem", ".vmem", ".dmp", ".lime", ".winddramimage", ".mddramimage")) or \
+            head[:4] in (b"PAGE", b"PMDM", b"EMiL"):
+        return "memory"
     return "raw"
 
 

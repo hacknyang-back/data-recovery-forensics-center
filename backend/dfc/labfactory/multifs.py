@@ -17,6 +17,7 @@ from pathlib import Path
 import pytsk3
 
 from .. import engines
+from .artgen import make_data
 from .ntfsdel import Ntfs
 
 SECTOR = 512
@@ -166,11 +167,19 @@ def build(recipe, gens, out_dir):
             if kind == "mkdir":
                 b.mkdir(op["path"])
             elif kind == "add":
-                data = gens[op.get("gen", "bin")](rng, op.get("size", 4096))
+                data = make_data(op, rng, gens)
                 b.add(op["path"], data)
                 ino, ranges = b.locate(op["path"])
                 files[op["path"]] = {"path": "/" + op["path"], "name": op["path"].rsplit("/", 1)[-1],
                                      "data": data, "inode": ino, "ranges": ranges, "deleted": False, "ts": ts}
+            elif kind == "timestomp":  # NTFS only: back-date $SI like anti-forensic tools do
+                assert fs_kind == "ntfs", "timestomp is an NTFS lab operation"
+                n = Ntfs(str(part))
+                try:
+                    n.set_si_times(files[op["path"]]["inode"], (int(op["to"]) + 11644473600) * 10_000_000)
+                finally:
+                    n.close()
+                files[op["path"]]["timestomped"] = int(op["to"])
             elif kind == "delete":
                 f = files[op["path"]]
                 b.delete(op["path"], f["inode"])
@@ -208,7 +217,7 @@ def build(recipe, gens, out_dir):
                 exp = "partially_overwritten" if bad < len(chunks) else "overwritten"
             out.append({"path": f["path"], "name": f["name"], "size": len(data),
                         "sha256": hashlib.sha256(data).hexdigest(), "deleted": f["deleted"], "inode": f["inode"],
-                        "contiguous": contiguous, "fragments": len(f["ranges"]), "expected": exp,
+                        "timestomped": f.get("timestomped"), "contiguous": contiguous, "fragments": len(f["ranges"]), "expected": exp,
                         "image_offset": PART_LBA * SECTOR + f["ranges"][0][0] if f["ranges"] else None})
         disk = out_dir / f"{recipe['id']}.img"
         build_disk(part, disk, fs_kind, recipe.get("table", "mbr"), rng)

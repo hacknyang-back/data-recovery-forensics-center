@@ -1,0 +1,128 @@
+"""Memory forensics: Volatility 3 (separate process, JSON renderer) + DFC's own symbol-free IOC scan."""
+import json
+import re
+from collections import Counter
+
+from .. import engines
+
+PLUGINS = {"windows": ["windows.info", "windows.pslist", "windows.psscan", "windows.cmdline", "windows.netscan",
+                       "windows.malfind", "windows.dlllist"],
+           "linux": ["linux.pslist", "linux.psaux", "linux.bash", "linux.sockstat"]}
+
+
+def vol(dump, plugin, timeout=1800):
+    """Run one plugin; returns (rows, command, error). Errors are data (e.g. unsupported OS), never crashes."""
+    exe = engines.which("vol") or str(engines.config.ROOT / ".venv/bin/vol")
+    cmd = [exe, "-q", "-f", str(dump), "-r", "json", plugin]
+    r = engines.run(cmd, timeout=timeout)
+    try:
+        rows = json.loads(r.stdout) if r.stdout.strip() else []
+    except json.JSONDecodeError:
+        rows = []
+    err = None
+    if r.returncode != 0 or not r.stdout.strip():
+        last = [l for l in r.stderr.strip().splitlines() if l.strip()]
+        err = last[-1][:300] if last else f"exit {r.returncode}"
+    return _flatten(rows), cmd, err
+
+
+def _flatten(rows):
+    out = []
+    for r in rows:
+        kids = r.pop("__children", [])
+        out.append(r)
+        out += _flatten(kids)
+    return out
+
+
+def analyze(dump, os_family="windows", plugins=None, progress=None):
+    res, cmds, errors = {}, [], {}
+    todo = plugins or PLUGINS[os_family]
+    for i, p in enumerate(todo):
+        if progress:
+            progress(i / len(todo), p)
+        rows, cmd, err = vol(dump, p)
+        res[p] = rows
+        cmds.append(" ".join(cmd))
+        if err:
+            errors[p] = err
+    if os_family == "windows":
+        res["hidden"] = hidden_processes(res.get("windows.pslist", []), res.get("windows.psscan", []))
+        res["tree"] = process_tree(res.get("windows.pslist", []) or res.get("windows.psscan", []))
+        cmdl = {r["PID"]: r.get("Args") for r in res.get("windows.cmdline", [])}
+        for p in res.get("windows.pslist", []):
+            p["Args"] = cmdl.get(p["PID"])
+    return {"results": res, "errors": errors, "commands": cmds,
+            "provenance": engines.provenance("volatility3", cmds)}
+
+
+def hidden_processes(pslist, psscan):
+    """Processes found by pool scanning but missing from the active list: unlinked (DKOM) or exited."""
+    live = {(p["PID"], p.get("CreateTime")) for p in pslist}
+    out = []
+    for p in psscan:
+        if (p["PID"], p.get("CreateTime")) not in live:
+            out.append({**p, "reason": "exited (ExitTime set)" if p.get("ExitTime") else
+                        "not in active process list — possibly unlinked (DKOM)"})
+    return out
+
+
+def process_tree(procs):
+    by_pid = {p["PID"]: p for p in procs}
+    kids = {}
+    for p in procs:
+        kids.setdefault(p["PPID"] if p["PPID"] in by_pid and p["PPID"] != p["PID"] else None, []).append(p)
+
+    def node(p, depth=0):
+        if depth > 64:
+            return {"pid": p["PID"], "name": p["ImageFileName"], "children": []}
+        return {"pid": p["PID"], "ppid": p["PPID"], "name": p["ImageFileName"], "create": p.get("CreateTime"),
+                "children": [node(c, depth + 1) for c in sorted(kids.get(p["PID"], []), key=lambda x: x["PID"])]}
+    return [node(p) for p in sorted(kids.get(None, []), key=lambda x: x["PID"])]
+
+
+# ---------------- symbol-free IOC scan ----------------
+_PAT = {
+    "url": re.compile(rb"https?://[A-Za-z0-9.\-]{3,253}(?::\d{1,5})?(?:/[\x21-\x7e]{0,200})?"),
+    "ipv4": re.compile(rb"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])"),
+    "email": re.compile(rb"[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9.\-]{1,253}\.[A-Za-z]{2,24}"),
+    "pe_header": re.compile(rb"MZ.{58}(?:.{0,512})?This program cannot be run in DOS mode", re.S),
+}
+
+
+def ioc_scan(dump, chunk=16 << 20, top=50, progress=None):
+    """Stream the dump (bounded memory) and count URL/IP/e-mail strings and embedded PE headers."""
+    import os
+    size = os.path.getsize(dump)
+    counts = {k: Counter() for k in _PAT}
+    pe_offsets = []
+    tail = 1024  # > longest possible match, so a match starting before the cut is never truncated
+    with open(dump, "rb") as f:
+        off, overlap = 0, b""
+        while True:
+            buf = f.read(chunk)
+            data = overlap + buf
+            base = off - len(overlap)
+            cut = len(data) if not buf else len(data) - tail  # matches starting at/after cut wait for next window
+            for k, rx in _PAT.items():
+                for m in rx.finditer(data):
+                    if m.start() >= cut:
+                        break
+                    if k == "pe_header":
+                        if len(pe_offsets) < 1000:
+                            pe_offsets.append(base + m.start())
+                        counts[k]["PE"] += 1
+                    else:
+                        v = m.group().decode("latin-1")
+                        if k == "ipv4" and v.startswith(("0.", "255.")):
+                            continue
+                        counts[k][v] += 1
+            if not buf:
+                break
+            overlap = data[cut:]
+            off += len(buf)
+            if progress:
+                progress(off / size)
+    return {"urls": counts["url"].most_common(top), "ipv4": counts["ipv4"].most_common(top),
+            "emails": counts["email"].most_common(top), "pe_headers": counts["pe_header"]["PE"],
+            "pe_offsets": pe_offsets[:100], "scanned": size}

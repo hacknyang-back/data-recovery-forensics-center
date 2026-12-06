@@ -1,0 +1,23 @@
+id: lab-windows-user
+fs: ntfs
+title: {ko: "Windows 사용자 볼륨: 브라우저·메타데이터·타임스탬프 조작", en: "Windows user volume: browser, metadata, timestomping"}
+seed: 6020
+size_mb: 32
+label: USERDATA
+ops:
+  - op: add
+    path: History
+    gen: chrome_history
+    visits:
+      - ["https://mail.corp.example/inbox", "Inbox", 1735779000, false]
+      - ["https://files.exfil-drop.example/upload", "Upload", 1735779590, true]
+      - ["https://www.example.org/how-to-delete-files-permanently", "How to delete files permanently", 1735779700, false]
+    downloads:
+      - ["https://tools.example.net/sdelete64.zip", "C:\\Users\\kim\\Downloads\\sdelete64.zip", 1735779720, 512000]
+  - {op: add, path: SITE.JPG, gen: jpeg_gps, lat: 37.5665, lon: 126.978, model: "Galaxy S23", make: "samsung", datetime: "2025:01:02 09:41:00"}
+  - {op: add, path: PLAN.DOCX, gen: docx, title: "Project Falcon design", author: "Lee", last_modified_by: "kim", created: "2024-11-01T09:00:00Z", modified: "2025-01-02T01:40:00Z"}
+  - {op: add, path: "$IR8Q2ZK.pdf", gen: recycle_i, original_path: "C:\\Users\\kim\\Documents\\falcon_spec.pdf", original_size: 182044, deleted_ts: 1735779800}
+  - {op: add, path: INVOICE.PDF, gen: pdf, size: 6000}
+  - {op: timestomp, path: INVOICE.PDF, to: 1514764800}
+  - {op: add, path: FALCON.PDF, gen: pdf, size: 15000}
+  - {op: delete, path: FALCON.PDF}

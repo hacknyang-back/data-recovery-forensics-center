@@ -208,3 +208,143 @@ def start_scenario(sid):
     db.ex("UPDATE cases SET description=? WHERE id=?", (json.dumps({"scenario": sid, "briefing": s["briefing"]},
                                                                    ensure_ascii=False), cid))
     return cid, out
+
+
+@jobs.kind("import_dataset")
+def _import_dataset(params, ctx):
+    from . import datasets
+    ctx.progress(0.1, f"fetch {params['name']}")
+    p = datasets.fetch(params["name"])
+    src = datasets.DATASETS[params["name"]][2]
+    eid, jid = add_evidence(params["case_id"], p, label=params["name"])
+    custody(eid, "provenance", f"public dataset: {src[0]} ({src[1]}) {src[2]}")
+    jobs.wait(jid)
+    return {"evidence_id": eid}, {"engine": "DFC datasets", "version": config.VERSION,
+                                  "command": f"fetch {params['name']} (sha256 pinned)"}
+
+
+# ---------------- artifact analysis (Windows / Linux / browser / memory) ----------------
+def add_events(case_id, evidence_id, rows):
+    """rows: (ts, source, type, description, ref). Bulk insert into the shared timeline."""
+    c = db.conn()
+    c.executemany("INSERT INTO events(case_id, ts, source, type, description, evidence_id, ref) VALUES(?,?,?,?,?,?,?)",
+                  [(case_id, ts, src, typ, desc, evidence_id, ref) for ts, src, typ, desc, ref in rows if ts])
+    c.commit()
+
+
+def derive_evidence(parent, img, offset, inode, path, out_dir):
+    """Extract a file from evidence as new (derived) evidence, linked in chain of custody."""
+    data = disk.read_file(img, offset, inode)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    dst = safety.safe_join(out_dir, f"ev{parent['id']}_{inode}_{path.rsplit('/', 1)[-1]}")
+    if not dst.exists():
+        dst.write_bytes(data)
+    existing = db.one("SELECT id FROM evidence WHERE case_id=? AND path=?", (parent["case_id"], str(dst)))
+    if existing:
+        return existing["id"]
+    eid, _ = add_evidence(parent["case_id"], dst, label=f"{parent['label']}:{path}")
+    custody(eid, "derived", f"extracted from evidence #{parent['id']} inode {inode} path {path}")
+    custody(parent["id"], "derive", f"file {path} (inode {inode}) extracted as evidence #{eid}")
+    return eid
+
+
+@jobs.kind("artifacts")
+def _artifacts(params, ctx):
+    from .artifacts import browser, linux, memory, windows
+    e = evidence(params["evidence_id"])
+    kind, res, ev = e["kind"], {}, []
+    src = f"ev{e['id']}"
+    if kind == "evtx":
+        r = windows.evtx(e["path"])
+        res["evtx"] = r
+        ev += [(x["ts"], "windows", f"evtx.{x['event_id']}", f"{x['event_id']} {x['meaning'] or ''} "
+                f"{x['user'] or ''} {x['ip'] or ''} {x['process'] or ''}".strip(), src) for x in r["records"]]
+        prov = engines.provenance("evtx", f"python-evtx parse {e['path']}", e["sha256"])
+    elif kind == "registry":
+        res["registry"] = windows.registry(e["path"])
+        prov = engines.provenance("regipy", f"regipy run_relevant_plugins {e['path']}", e["sha256"])
+    elif kind == "memory":
+        r = memory.analyze(e["path"], params.get("os", "windows"), params.get("plugins"),
+                           progress=lambda p, m: ctx.progress(0.8 * p, m))
+        ctx.progress(0.8, "IOC scan")
+        r["ioc"] = memory.ioc_scan(e["path"], progress=lambda p: ctx.progress(0.8 + 0.2 * p, "IOC scan"))
+        res["memory"] = r
+        for p in r["results"].get("windows.pslist", []):
+            if p.get("CreateTime"):
+                import datetime as dt
+                ev.append((dt.datetime.fromisoformat(p["CreateTime"]).timestamp(), "memory", "process.start",
+                           f"{p['ImageFileName']} pid={p['PID']} ppid={p['PPID']} {p.get('Args') or ''}", src))
+        prov = r.pop("provenance")
+    elif kind == "journal":
+        from pathlib import Path as _P
+        ents = linux.journal_entries(_P(e["path"]).read_bytes())
+        res["journal"] = ents[:20000]
+        ev += [(x["ts"], "linux", "journal", f"{x['fields'].get('SYSLOG_IDENTIFIER', '')}: "
+                f"{x['fields'].get('MESSAGE', '')}"[:300], src) for x in ents]
+        prov = {"engine": "DFC journal parser", "version": config.VERSION, "command": "parse journal objects",
+                "input_sha256": e["sha256"]}
+    elif kind == "sqlite":
+        from pathlib import Path as _P
+        res["browser"] = [browser.parse_history(_P(e["path"]).read_bytes(), e["path"])]
+        prov = {"engine": "DFC browser parser (sqlite3)", "version": config.VERSION, "command": "read-only immutable",
+                "input_sha256": e["sha256"]}
+    else:  # disk image: dispatch by file system
+        img = disk.open_image(e["path"])
+        fss = [f for f in disk.filesystems(img)["filesystems"] if f["fs"]]
+        derived_dir = case_dir(e["case_id"]) / "derived"
+        for i, f in enumerate(fss):
+            off = f["offset"]
+            ctx.progress(i / max(1, len(fss)), f"{f['fs']} @ {off}")
+            part = {"fs": f["fs"], "offset": off}
+            if "EXT" in f["fs"]:
+                part["linux"] = linux.analyze(img, off, params.get("year"))
+                L = part["linux"]
+                ev += [(a["ts"], "linux", a["type"], a["raw"][:300], src) for a in L["auth"]]
+                ev += [(p["ts"], "linux", f"dpkg.{p['action']}", f"{p['package']} {p['version']}", src)
+                       for p in L["packages"]]
+            if "NTFS" in f["fs"]:
+                part["timestomp"] = [t for t in windows.si_fn_times(img, off) if t["flags"]]
+                found = {"hives": [], "evtx": [], "lnk": [], "prefetch": [], "recycle": []}
+                import pytsk3
+                fs = pytsk3.FS_Info(img, offset=off)
+                for path, fo in disk.walk(fs):
+                    m = fo.info.meta
+                    if not m or m.type != pytsk3.TSK_FS_META_TYPE_REG or not m.size:
+                        continue
+                    name = path.rsplit("/", 1)[-1]
+                    low = name.lower()
+                    try:
+                        if low in ("ntuser.dat", "usrclass.dat", "system", "software", "sam", "security",
+                                   "amcache.hve") and fo.read_random(0, 4) == b"regf":
+                            found["hives"].append({"path": path, "evidence_id": derive_evidence(
+                                e, img, off, m.addr, path, derived_dir)})
+                        elif low.endswith(".evtx") and fo.read_random(0, 8) == b"ElfFile\0":
+                            found["evtx"].append({"path": path, "evidence_id": derive_evidence(
+                                e, img, off, m.addr, path, derived_dir)})
+                        elif low.startswith("$i") and m.size < 4096:
+                            r = windows.recycle_i(fo.read_random(0, m.size))
+                            found["recycle"].append({"path": path, **r})
+                            ev.append((r["deleted"], "windows", "recyclebin.delete", r["original_path"], src))
+                        elif low.endswith(".lnk") and m.size < (1 << 20):
+                            p = derive_evidence(e, img, off, m.addr, path, derived_dir)
+                            found["lnk"].append({"path": path, **windows.lnk(evidence(p)["path"])})
+                        elif low.endswith(".pf") and m.size < (4 << 20):
+                            p = derive_evidence(e, img, off, m.addr, path, derived_dir)
+                            found["prefetch"].append({"path": path, **windows.prefetch(evidence(p)["path"])})
+                    except (OSError, ValueError, IOError) as x:
+                        found.setdefault("errors", []).append(f"{path}: {x}")
+                part["windows"] = found
+                ev += [(t["si"]["created"], "windows", "timestomp.suspect", f"{t['path']}: {'; '.join(t['flags'])}", src)
+                       for t in part["timestomp"]]
+            part["browser"] = browser.find_browser_dbs(img, off)
+            for b in part["browser"]:
+                ev += [(v["ts"], "browser", "visit", f"{v['browser']} {v['url']}", src) for v in b["visits"]]
+                ev += [(d["ts"], "browser", "download", f"{d['url']} → {d['target']}", src) for d in b["downloads"]]
+            part["metadata"] = browser.scan_metadata(img, off)
+            res.setdefault("partitions", []).append(part)
+        prov = engines.provenance("sleuthkit", "pytsk3 walk + DFC artifact parsers (linux/windows/browser/metadata)",
+                                  e["sha256"])
+    db.ex("DELETE FROM events WHERE evidence_id=? AND source IN ('linux','windows','browser','memory')", (e["id"],))
+    add_events(e["case_id"], e["id"], ev)
+    res["events_added"] = len([x for x in ev if x[0]])
+    return res, prov

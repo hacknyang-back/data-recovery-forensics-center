@@ -183,5 +183,13 @@ class Ntfs:
                 return
         raise LookupError("index entry not found")
 
+    def set_si_times(self, inode, filetime):
+        """Overwrite all four $STANDARD_INFORMATION times (what timestomping tools do); $FILE_NAME keeps the truth."""
+        rec = self.read_rec(inode)
+        a = self._attr(rec, 0x10)
+        voff = a + struct.unpack_from("<H", rec, a + 20)[0]
+        struct.pack_into("<QQQQ", rec, voff, filetime, filetime, filetime, filetime)
+        self.write_rec(inode, rec)
+
     def close(self):
         self.f.close()

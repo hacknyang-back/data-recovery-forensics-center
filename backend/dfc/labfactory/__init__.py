@@ -10,6 +10,7 @@ from pathlib import Path
 import yaml
 
 from .. import config
+from .artgen import make_data
 from .fat16 import Fat16Image, PART_LBA, SECTOR
 
 BASE_TS = 1735689600  # 2025-01-01T00:00:00Z; all lab timestamps derive from this + seed
@@ -87,7 +88,7 @@ def build(recipe, out_dir=None):
         if kind == "mkdir":
             fs.mkdir(op["path"], ts)
         elif kind == "add":
-            data = GENERATORS[op.get("gen", "bin")](rng, op.get("size", 4096))
+            data = make_data(op, rng, GENERATORS)
             fs.add(op["path"], data, ts, fragment_gap=op.get("fragment_gap", 0))
         elif kind == "delete":
             fs.delete(op["path"], trim=op.get("trim", False))

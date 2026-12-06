@@ -90,3 +90,22 @@ def test_visual_lab_export_matches_simulation_rules():
     assert [x["grade"] for x in d] == ["C"]  # lowest-free reuse overwrote it, same as the simulation
     assert c.post("/api/labs/custom", json={"ops": [{"op": "rm -rf"}]}).status_code == 400
     assert c.post("/api/labs/custom", json={"ops": [{"op": "add", "path": "../../X"}]}).status_code == 400
+
+
+def test_artifacts_api(tmp_path):
+    client = c
+    from dfc import labfactory
+    img, _ = labfactory.build(labfactory.load_recipe("lab-linux-server"), tmp_path)
+    cid = client.post("/api/cases", json={"name": "art"}).json()["id"]
+    eid = client.post(f"/api/cases/{cid}/evidence", json={"path": str(img)}).json()["id"]
+    assert client.get(f"/api/evidence/{eid}/artifacts").json() is None
+    jid = client.post("/api/jobs", json={"kind": "artifacts", "params": {"evidence_id": eid, "year": 2025},
+                                         "case_id": cid}).json()["id"]
+    from dfc import jobs
+    assert jobs.wait(jid, 300)["status"] == "done"
+    r = client.get(f"/api/evidence/{eid}/artifacts").json()
+    assert r["partitions"][0]["linux"]["brute_force"][0]["ip"] == "198.51.100.23"
+    ev = client.get(f"/api/cases/{cid}/timeline").json()
+    assert any(e["type"] == "ssh.login" for e in (ev if isinstance(ev, list) else ev["events"]))
+    names = {d["name"] for d in client.get("/api/datasets").json()}
+    assert "security.evtx" in names

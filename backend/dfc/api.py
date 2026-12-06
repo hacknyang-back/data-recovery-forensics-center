@@ -218,6 +218,33 @@ def net(eid: int):
         raise HTTPException(422, str(x))
 
 
+@app.get("/api/evidence/{eid}/artifacts")
+def artifacts(eid: int):
+    """Latest finished artifact analysis for this evidence (Windows/Linux/browser/metadata/memory)."""
+    _ev(eid)
+    for r in db.q("SELECT id FROM jobs WHERE kind='artifacts' AND status='done' ORDER BY id DESC LIMIT 200"):
+        j = jobs.get(r["id"])
+        if j["params"].get("evidence_id") == eid:
+            return {"job": j["id"], "finished": j.get("finished"), "provenance": j.get("provenance"), **j["result"]}
+    return None
+
+
+# ---------------- public datasets ----------------
+@app.get("/api/datasets")
+def datasets_list():
+    from . import datasets
+    return datasets.listing()
+
+
+@app.post("/api/cases/{cid}/datasets/{name}")
+def dataset_import(cid: int, name: str):
+    """Fetch (pinned SHA-256) if needed, then register as evidence. Runs as a job: memory samples are large."""
+    from . import datasets
+    if name not in datasets.DATASETS:
+        raise HTTPException(404, "unknown dataset")
+    return {"job": jobs.submit("import_dataset", {"name": name, "case_id": cid}, cid)}
+
+
 # ---------------- jobs ----------------
 @app.post("/api/jobs")
 def submit(body: dict = Body(...)):

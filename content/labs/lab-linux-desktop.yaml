@@ -1,0 +1,20 @@
+id: lab-linux-desktop
+fs: ext4
+title: {ko: "리눅스 데스크톱 사용자 홈", en: "Linux desktop home"}
+seed: 6021
+size_mb: 24
+label: home
+ops:
+  - {op: mkdir, path: alice}
+  - {op: mkdir, path: alice/.mozilla}
+  - {op: mkdir, path: alice/.mozilla/firefox}
+  - {op: mkdir, path: alice/.mozilla/firefox/x1y2z3.default-release}
+  - {op: mkdir, path: alice/Pictures}
+  - op: add
+    path: alice/.mozilla/firefox/x1y2z3.default-release/places.sqlite
+    gen: firefox_places
+    visits:
+      - ["https://news.example.com/", "News", 1735700000, false]
+      - ["https://paste.example.net/raw/9f8e7d", "raw paste", 1735703600, true]
+  - {op: add, path: alice/Pictures/trip.jpg, gen: jpeg_gps, lat: 35.1796, lon: 129.0756, model: "Pixel 8", make: "Google"}
+  - {op: add, path: alice/.bash_history, content: "ls\ncurl -O https://paste.example.net/raw/9f8e7d\n"}
