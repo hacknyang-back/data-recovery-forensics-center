@@ -48,7 +48,7 @@ export function BlockMap({ map, highlight, cols = 64, onCell, height }: { map: a
   const [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null);
   const n = map.cells.length;
   const rows = Math.ceil(n / cols);
-  const cell = Math.max(5, Math.floor((w - 2) / cols));
+  const cell = Math.max(2, Math.floor((w - 2) / cols));
   const H = height ?? rows * cell + 2;
   const hl = useMemo(() => {
     const s = new Set<number>();
@@ -86,19 +86,20 @@ export function BlockMap({ map, highlight, cols = 64, onCell, height }: { map: a
   }, [map, cell, cols, rows, hl]);
   const cellAt = (e: React.MouseEvent) => {
     const r = ref.current!.getBoundingClientRect();
-    const cx = Math.floor((e.clientX - r.left) / cell), cy = Math.floor((e.clientY - r.top) / cell);
+    const cx = Math.floor((e.clientX - r.left) * cols / r.width);
+    const cy = Math.floor((e.clientY - r.top) * rows / r.height);
     const i = cy * cols + cx;
-    return i >= 0 && i < n && cx < cols ? i : null;
+    return cx >= 0 && cx < cols && i >= 0 && i < n ? i : null;
   };
   const hv = hover ? map.cells[hover.i] : null;
   const range = (i: number) => [map.first_block + i * map.blocks_per_cell, Math.min(map.first_block + map.block_count - 1, map.first_block + (i + 1) * map.blocks_per_cell - 1)];
   return (
     <div ref={wrap} style={{ position: "relative" }}>
-      <canvas ref={ref} style={{ width: cols * cell, height: Math.min(H, rows * cell), display: "block", cursor: onCell ? "pointer" : "crosshair" }}
+      <canvas ref={ref} style={{ width: cols * cell, maxWidth: "100%", height: Math.min(H, rows * cell), display: "block", cursor: onCell ? "pointer" : "crosshair" }}
         role="img" aria-label={t("블록 할당 맵", "Block allocation map")}
         onMouseMove={(e) => { const i = cellAt(e); setHover(i === null ? null : { i, x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY }); }}
         onMouseLeave={() => setHover(null)} onClick={(e) => { const i = cellAt(e); if (i !== null) { const [a, b] = range(i); onCell?.(a, b); } }} />
-      {hover && hv && <div style={{ position: "absolute", left: Math.min(hover.x + 16, cols * cell - 230), top: hover.y + 16, width: 220, pointerEvents: "none", zIndex: 3,
+      {hover && hv && <div style={{ position: "absolute", left: Math.min(hover.x + 16, Math.max(0, w - 230)), top: hover.y + 16, width: 220, pointerEvents: "none", zIndex: 3,
         background: "#0F1720", border: "1px solid #2A3A4C", borderRadius: 12, padding: "10px 12px", boxShadow: "0 12px 30px rgba(0,0,0,.5)", fontSize: 12 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
           <svg width="22" height="22" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" fill="none" stroke="#C9D3DD" strokeWidth="2.5" /><path d="M17 17l5 5" stroke="#C9D3DD" strokeWidth="2.5" strokeLinecap="round" /></svg>
