@@ -405,7 +405,10 @@ export function ImagingPage() {
   const [sim, setSim] = useState(c?.kind === "training");
   useEffect(() => setSim(c?.kind === "training"), [c?.kind]);
   const { job, submit, err } = useSubmit();
-  const r = job?.status === "done" ? job.result : null;
+  // after a reload, still show the most recent finished imaging run of this evidence
+  const { data: past } = useApi<any[]>(evId ? "/api/jobs?limit=200" : null, [evId, job?.status]);
+  const prev = (past ?? []).find((j) => j.kind === "image" && j.status === "done" && j.params?.evidence_id === evId);
+  const r = job?.status === "done" ? job.result : prev?.result ?? null;
   const ENG: Record<string, [string, string, string, string]> = {
     dfc: ["DFC 이미저", "DFC imager", "ddrescue 방식 2단계 + 맵 파일 재개. 실습 이미지의 불량 섹터 시뮬레이션 가능", "ddrescue-style two passes + resumable map. Can simulate lab bad sectors"],
     ddrescue: ["GNU ddrescue", "GNU ddrescue", "실제 ddrescue로 raw 이미지와 mapfile 생성", "Real ddrescue: raw image + mapfile"],

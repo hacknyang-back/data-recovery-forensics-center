@@ -107,7 +107,7 @@ function Context() {
     addEventListener("mousedown", f); addEventListener("keydown", k);
     return () => { removeEventListener("mousedown", f); removeEventListener("keydown", k); };
   }, [open]);
-  return <div ref={ref} style={{ position: "relative", minWidth: 0 }}>
+  return <div ref={ref} className="ctx-wrap" style={{ position: "relative", minWidth: 0 }}>
     <button className="ctx" onClick={() => { setPeek(null); setOpen(!open); }} aria-expanded={open} aria-haspopup="dialog">
       <Icon name={ev ? "disk" : "cases"} />
       <span className="ev"><small>{c ? `#${c.id} ${c.name}` : t("사건 없음", "No case")}{c?.kind === "training" ? ` · ${t("교육", "training")}` : ""}</small>

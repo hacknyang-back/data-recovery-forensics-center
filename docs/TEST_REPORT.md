@@ -44,10 +44,13 @@ ext4 deletion zeroes the extent tree (as the kernel does), so metadata recovery 
 back only by carving. Grade agreement: **17/17** on all labs with deletions.
 
 ## Browser sweep (Playwright, v0.3.0)
-31 routes × ko/en × light/dark × 1440/1024/390 CSS px = **372 page loads, 0 console errors, 0 page-level horizontal
-overflow**; language and theme applied on every load. Open issue: Hex & Sector scrolls horizontally inside the main
-area at 1024 px (101 px) and 390 px (163 px), because the 16-byte hex grid is wider than the column. Engines table and
-the Easy wizard overflow fixed in this round. Visual spot checks: Workbench (ko/light 1440), Deleted Recovery (en/dark 1440,
-map zoomed to used extent).
+31 routes × ko/en × light/dark × 1440/1024/390 CSS px = **372 page loads, 0 console errors, 0 horizontal overflow**
+(page, main area and top bar); language and theme applied on every load. Fixed in this pass: split panes wider than
+the main area at 1024 px (now capped at a share of the width), the hex grid squeezing bytes on phones (now scrolls
+inside its panel), the top bar clipping the language switch at 390 px, Engines table, Easy wizard.
+Real jobs run on lab-fat-overwrite and shown in the UI: deleted recovery (2 files), partition scan + TestDisk
+(1 candidate, agreement), E01 imaging (stored MD5 = ewfverify MD5 = source MD5), PhotoRec carving; evidence
+re-verify afterwards: SHA-256 unchanged. Visual spot checks: Workbench, Deleted Recovery, Disk Imaging (E01 result
+persists across reload), Hex at 390 px.
 
 Not yet measured: E01 sample, images ≥10 GB, real devices (none attached; device paths are read-only), Linux memory.
