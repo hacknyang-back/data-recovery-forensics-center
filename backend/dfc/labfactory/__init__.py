@@ -82,7 +82,7 @@ def build(recipe, out_dir=None):
             data = GENERATORS[op.get("gen", "bin")](rng, op.get("size", 4096))
             fs.add(op["path"], data, ts, fragment_gap=op.get("fragment_gap", 0))
         elif kind == "delete":
-            fs.delete(op["path"])
+            fs.delete(op["path"], trim=op.get("trim", False))
         elif kind in ("wipe_partition_entry", "bad_sectors"):
             post.append(op)
         else:

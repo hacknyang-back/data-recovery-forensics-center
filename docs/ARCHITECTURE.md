@@ -1,0 +1,30 @@
+# Architecture
+
+```
+ frontend (React, hash routes)  ─┐
+ CLI (python -m dfc)            ─┼─► FastAPI (127.0.0.1:8760) ─► services / jobs ─► engines (adapters)
+ tests (pytest, TestClient)     ─┘          │                         │            ├ pytsk3 (TSK 4.15), pyewf
+                                            ▼                         ▼            ├ tshark (subprocess)
+                                     SQLite WAL (cases, evidence,   data/cases/N/  ├ DFC carver / imager / part-scan
+                                     custody, audit, jobs, events,  recovered,     └ volatility3, evtx, regipy, yara (installed, adapters pending)
+                                     notes, progress)               carved, images
+ education layer = content/*.yaml + edu.py (graph, grading)  — uses the same services/jobs, no own recovery logic
+ Lab Image Factory = recipe(seed) → image + answer manifest  — feeds Practice, Investigation, accuracy tests
+```
+
+## ADRs (short)
+1. **Python + FastAPI backend, SQLite.** Forensic engines with the best bindings are Python (pytsk3, pyewf, volatility3,
+   regipy, python-evtx, yara). SQLite (WAL) per install keeps cases portable; separate DB name/dir from FAC.
+2. **No sudo → user-level engines.** pytsk3/pyewf built from pip; system tools (tshark, e2fsprogs) used as subprocesses.
+   GPL tools are only ever invoked as separate processes (no linking).
+3. **Own carver, partition scanner and imager** because PhotoRec/TestDisk/ddrescue are unavailable without sudo. Adapters
+   for those can be added; the built-in ones remain as fallbacks and teaching references.
+4. **Recoverability grade (A–D) with reasons** = deleted file's blocks vs. blocks owned by allocated files, plus header and
+   full-content structure validation of what recovery would actually produce. FAT contiguity assumption is explicit.
+5. **Copy-on-read overlay (`PatchedImg`)** previews partition fixes without writing anything, satisfying "apply to image first".
+6. **Deterministic Lab Image Factory** (own FAT16 writer) instead of mkfs+mount (no root). Allocation rule = lowest free
+   cluster, matching the Visual Lab simulation, so a simulated state can be exported to a real image and recovered by TSK.
+7. **Jobs as threads + DB state**; running jobs become `interrupted` after restart; imaging resumes from its map file.
+8. **Content as YAML with a shared ID graph** (`c-*`, `f*`, `v-*`, `p-*`, `s-*`, `a-*`, `g-*`, `e-*`).
+9. **Frontend: React + Vite, no component library.** Visual identity: evidence-tape seal band (read-only state is always
+   visible), steel-teal actions, violet = simulation, red = write/danger.

@@ -106,11 +106,13 @@ class Fat16Image:
         self.log.append(("add", path, len(data), fragment_gap))
         return e
 
-    def delete(self, path):
+    def delete(self, path, trim=False):
         e = self.entries.pop(path)
         e.deleted = True
         for c in e.clusters:
             self.fat[c] = 0  # chain zeroed, data stays
+        if trim:  # SSD TRIM model: freed blocks read back as zeros
+            self._write_clusters(e.clusters, b"")
         self.log.append(("delete", path))
         return e
 

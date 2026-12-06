@@ -418,6 +418,34 @@ def labs():
     return [{"id": r["id"], "title": r.get("title"), "seed": r["seed"]} for r in labfactory.list_recipes()]
 
 
+@app.post("/api/labs/custom")
+def custom_lab(body: dict = Body(...)):
+    """Visual Lab -> real image: replay the learner's simulated operations through the Lab Image Factory."""
+    import hashlib as _h
+    from . import labfactory
+    ops = body.get("ops", [])
+    if not ops or len(ops) > 200:
+        raise HTTPException(400, "1–200 operations required")
+    clean = []
+    for o in ops:  # untrusted input: whitelist fields and bound sizes
+        if o.get("op") == "add":
+            clean.append({"op": "add", "path": str(o["path"])[:12], "gen": "bin",
+                          "size": max(1, min(int(o.get("size", 1024)), 64 * 1024)),
+                          "fragment_gap": max(0, min(int(o.get("fragment_gap", 0)), 8))})
+        elif o.get("op") == "delete":
+            clean.append({"op": "delete", "path": str(o["path"])[:12], "trim": bool(o.get("trim"))})
+        else:
+            raise HTTPException(400, f"unsupported op {o.get('op')}")
+    rid = "custom-" + _h.sha256(json.dumps(clean).encode()).hexdigest()[:12]
+    try:
+        path, m = labfactory.build({"id": rid, "seed": 42, "ops": clean})
+    except (AssertionError, KeyError, ValueError) as x:
+        raise HTTPException(400, f"invalid operations: {x}")
+    cid = services.create_case("[Visual Lab] 내보낸 시뮬레이션", "Visual Lab에서 만든 상태를 실제 FAT16 이미지로 재현", kind="training")
+    eid, _ = services.add_evidence(cid, path, label=rid)
+    return {"case_id": cid, "evidence_id": eid, "image_sha256": m["image_sha256"]}
+
+
 # ---------------- static UI ----------------
 _dist = config.ROOT / "frontend" / "dist"
 if _dist.exists():

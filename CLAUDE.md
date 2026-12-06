@@ -1,0 +1,29 @@
+# DFC — context for Claude Code sessions
+
+Read first: `docs/PROJECT_STATUS.md` (what is done / next), `docs/ARCHITECTURE.md` (ADRs). Requirements source of truth:
+`docs/REQUIREMENTS.md` (verbatim master prompt; never edit — record changes in CHANGELOG/ADR).
+
+## Non-negotiable protection rules (master prompt §2)
+- Never write to real block devices (/dev/sd*, nvme*, mmcblk*): no dd/ddrescue output, partition writes, fsck repair,
+  mkfs, TestDisk Write. Needed? Ask the user with the exact device and action.
+- Dev/test only on image files, loop devices, generated lab images (`python -m dfc lab build`).
+- Product: read-only by default; outputs never on the source device (`safety.check_output_dir`); evidence hashes
+  must not change across analysis (tested).
+- HackNyang FAC lives in `~/firewall-admin-center-old` etc. Do not touch its dirs, ports (8080, 5000, 40000…),
+  processes, DBs. Don't kill processes DFC didn't start. No global config changes (no global git config, no
+  system Python/Node swaps, no ~/.claude overwrite). DFC ports: 8760 (API+UI), 5760 (vite dev).
+- No sudo on this VM: apt engines (testdisk, ddrescue, smartctl, exiftool, plaso) are absent; adapters must
+  show install hints, never fail the rest.
+- Honest status: distinguish 구현 vs 실제 엔진·데이터로 검증 vs 시뮬레이션 in UI and docs.
+
+## Layout
+- `backend/dfc/` core: `disk.py` (pytsk3/pyewf, recoverability grading), `carve.py` (carver + partition scan),
+  `imaging.py` (ddrescue-style map/resume), `jobs.py`, `services.py` (cases/evidence/job kinds), `network.py`
+  (tshark), `edu.py` (content graph + grading), `labfactory/` (deterministic FAT16 images + manifests), `api.py`.
+- `content/` YAML: concepts, features, visuals, practice, scenarios, assessment, glossary, easy, labs.
+  Every item has `id` + `links`; backlinks are computed. `tests/test_api.py` asserts no broken links.
+- `frontend/` Vite + React + TS, no router/UI libs. Pages in `src/pages`. Build → `frontend/dist`, served by API.
+
+## Workflow
+`scripts/test.sh` before committing. Update `docs/PROJECT_STATUS.md` + `docs/TEST_REPORT.md` when status changes.
+Repo-local git identity is set (guru <guru@dfc.local>); change it if the user wants their own.

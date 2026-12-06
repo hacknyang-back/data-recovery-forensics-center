@@ -80,3 +80,13 @@ def test_safety_refusal_is_403(tmp_path):
     j = c.post("/api/jobs", json={"kind": "carve", "params": {"evidence_id": st["evidence_id"],
                                                               "out_dir": ev["path"] + "/x"}}).json()
     assert jobs.wait(j["id"])["status"] == "failed"
+
+
+def test_visual_lab_export_matches_simulation_rules():
+    ops = [{"op": "add", "path": "PHOTO.JPG", "size": 4000}, {"op": "delete", "path": "PHOTO.JPG"},
+           {"op": "add", "path": "NEW.TXT", "size": 4000}]
+    r = c.post("/api/labs/custom", json={"ops": ops}).json()
+    d = c.get(f"/api/evidence/{r['evidence_id']}/deleted?offset=1048576").json()
+    assert [x["grade"] for x in d] == ["C"]  # lowest-free reuse overwrote it, same as the simulation
+    assert c.post("/api/labs/custom", json={"ops": [{"op": "rm -rf"}]}).status_code == 400
+    assert c.post("/api/labs/custom", json={"ops": [{"op": "add", "path": "../../X"}]}).status_code == 400
