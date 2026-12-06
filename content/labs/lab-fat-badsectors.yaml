@@ -1,0 +1,8 @@
+id: lab-fat-badsectors
+title: {ko: "고급: 불량 섹터가 있는 디스크 이미징", en: "Advanced: imaging a disk with bad sectors"}
+seed: 5005
+size_mb: 16
+ops:
+  - {op: add, path: VACATION.JPG, gen: jpeg, size: 80000}
+  - {op: add, path: TAXES.PDF, gen: pdf, size: 9000}
+  - {op: bad_sectors, count: 5}

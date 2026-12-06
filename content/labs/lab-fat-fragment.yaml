@@ -1,0 +1,12 @@
+id: lab-fat-fragment
+title: {ko: "고급: 조각난 파일과 카빙", en: "Advanced: fragmented files and carving"}
+seed: 3003
+size_mb: 16
+ops:
+  - {op: add, path: A.TXT, gen: text, size: 2000}
+  - {op: add, path: FRAG.JPG, gen: jpeg, size: 50000, fragment_gap: 5}
+  - {op: add, path: WHOLE.PNG, gen: png, size: 20000}
+  - {op: add, path: PAPER.PDF, gen: pdf, size: 6000}
+  - {op: delete, path: FRAG.JPG}
+  - {op: delete, path: WHOLE.PNG}
+  - {op: delete, path: PAPER.PDF}

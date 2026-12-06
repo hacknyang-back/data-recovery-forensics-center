@@ -1,0 +1,115 @@
+import hashlib
+import json
+import os
+
+import pytest
+
+from dfc import carve, config, disk, imaging, labfactory, safety, services, templates
+from dfc.labfactory.fat16 import Fat16Image
+
+
+@pytest.fixture(scope="module")
+def labs(tmp_path_factory):
+    d = tmp_path_factory.mktemp("labs")
+    return {r["id"]: labfactory.build(r, d) for r in labfactory.list_recipes()}
+
+
+def test_lab_factory_is_deterministic(tmp_path):
+    r = labfactory.load_recipe("lab-fat-overwrite")
+    a = labfactory.build(r, tmp_path / "a")[1]["image_sha256"]
+    b = labfactory.build(r, tmp_path / "b")[1]["image_sha256"]
+    assert a == b
+
+
+def test_fat_delete_semantics():
+    fs = Fat16Image()
+    e = fs.add("A.TXT", b"x" * 3000, 1735689600)
+    fs.delete("A.TXT")
+    assert all(fs.fat[c] == 0 for c in e.clusters)          # chain zeroed
+    assert fs.data_view(e.clusters, 3000) == b"x" * 3000    # data untouched
+    n = fs.add("B.TXT", b"y" * 1024, 1735689700)
+    assert n.clusters[0] == e.clusters[0]                   # lowest-free reuse => overwrite
+
+
+def test_recovery_matches_manifest(labs, tmp_path):
+    path, m = labs["lab-fat-basic"]
+    img = disk.open_image(path)
+    dl = disk.deleted_with_recoverability(img, 1048576)
+    assert {d["grade"] for d in dl} == {"A"}
+    res = disk.recover(img, 1048576, [d["inode"] for d in dl], tmp_path / "out", path)
+    truth = {f["sha256"] for f in m["files"] if f["deleted"]}
+    assert {r["sha256"] for r in res} == truth
+
+
+def test_grades_reflect_overwrite(labs):
+    path, m = labs["lab-fat-overwrite"]
+    grades = {d["name"][1:]: d["grade"] for d in disk.deleted_with_recoverability(disk.open_image(path), 1048576)}
+    assert grades == {"ECRET.PDF": "C", "RIP1.JPG": "B", "EMO.TXT": "A"}
+
+
+def test_carving_finds_contiguous_deleted(labs):
+    path, m = labs["lab-fat-fragment"]
+    img = disk.open_image(path)
+    carved = {h["sha256"] for h in carve.carve(img.read, img.get_size())}
+    pdf = next(f for f in m["files"] if f["name"] == "PAPER.PDF")
+    frag = next(f for f in m["files"] if f["name"] == "FRAG.JPG")
+    assert pdf["sha256"] in carved and frag["sha256"] not in carved
+
+
+def test_partition_scan_and_overlay_do_not_modify_evidence(labs):
+    path, m = labs["lab-fat-partition"]
+    before = hashlib.sha256(path.read_bytes()).hexdigest()
+    img = disk.open_image(path)
+    c = carve.scan_partitions(img.read, img.get_size())[0]
+    assert c["start_lba"] == m["partition_damage"]["true_start_lba"] and c["confidence"] == "high"
+    fixed = disk.PatchedImg(img, {0: disk.mbr_with_partition(img, c["start_lba"], c["sectors"])})
+    assert disk.filesystems(fixed)["filesystems"][0]["fs"] == "FAT16"
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == before
+
+
+def test_imaging_bad_sectors_and_resume(labs, tmp_path):
+    path, m = labs["lab-fat-badsectors"]
+    stop = {"n": 0}
+
+    def should_stop():
+        stop["n"] += 1
+        return stop["n"] == 20  # pause mid-way once
+    r1 = imaging.image(imaging.SimulatedBadReader(path, m["bad_sectors"]), tmp_path / "x.dd", path,
+                       should_stop=should_stop)
+    assert r1["status"] == "paused"
+    r2 = imaging.image(imaging.SimulatedBadReader(path, m["bad_sectors"]), tmp_path / "x.dd", path)
+    assert r2["status"] == "done"
+    truth = {(b["lba"], b["count"]) for b in m["bad_sectors"]}
+    # overlapping simulated ranges merge, so compare covered sectors
+    cov = lambda s: {l + i for l, n in s for i in range(n)}
+    assert cov(truth) == cov({tuple(x) for x in r2["bad_sectors"]})
+    good = path.read_bytes()
+    out = (tmp_path / "x.dd").read_bytes()
+    bad = cov(truth)
+    assert all(out[s * 512:(s + 1) * 512] == good[s * 512:(s + 1) * 512] for s in range(0, len(good) // 512, 97)
+               if s not in bad)
+
+
+def test_safety_guards(tmp_path):
+    src = tmp_path / "ev.img"
+    src.write_bytes(b"\0" * 1024)
+    with pytest.raises(safety.SafetyError):
+        safety.check_output_dir(src, src)
+    with pytest.raises(safety.SafetyError):
+        safety.check_output_dir(src / "x", src)
+    p = safety.safe_join(tmp_path, "../../etc/passwd")
+    assert tmp_path in p.parents
+
+
+def test_hex_templates():
+    mbr = bytearray(512)
+    mbr[510:512] = b"\x55\xaa"
+    mbr[446 + 8:446 + 12] = (2048).to_bytes(4, "little")
+    assert templates.guess(bytes(mbr)) == "mbr"
+    f = {x["name"]: x["value"] for x in templates.apply("mbr", bytes(mbr))}
+    assert f["Partition 1: LBA start"] == 2048
+
+
+def test_validate_bytes():
+    assert disk.validate_bytes("a.png", labfactory.gen_png(__import__("random").Random(1), 500))["ok"]
+    assert disk.validate_bytes("a.jpg", b"\xff\xd8\xff\xe0" + b"\0" * 100)["ok"] is False

@@ -1,0 +1,16 @@
+- id: e-undelete-photos
+  title: {ko: "실수로 지운 사진 되살리기", en: "Bring back deleted photos"}
+  steps: [target, check, scan, results, recover, verify]
+  scan: deleted
+  types: [jpg, png, gif]
+  links: [c-deletion, f02-deleted-recovery]
+- id: e-dead-usb
+  title: {ko: "인식 안 되는 USB 살리기", en: "Rescue a USB that won't mount"}
+  steps: [target, check, image, scan, results, recover, verify]
+  scan: partition
+  links: [c-partition-tables, f03-partition-recovery]
+- id: e-safe-image
+  title: {ko: "디스크 이미지 안전하게 만들기", en: "Make a safe disk image"}
+  steps: [target, check, image, verify]
+  scan: none
+  links: [c-imaging, f06-imaging]

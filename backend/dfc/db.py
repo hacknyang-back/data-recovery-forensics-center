@@ -1,0 +1,63 @@
+"""SQLite store (WAL) shared by professional features and education centers."""
+import json
+import sqlite3
+import threading
+import time
+
+from . import config
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS cases(id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT DEFAULT '',
+  kind TEXT DEFAULT 'real', created REAL, closed INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS evidence(id INTEGER PRIMARY KEY, case_id INTEGER NOT NULL REFERENCES cases(id),
+  label TEXT, path TEXT NOT NULL, kind TEXT, size INTEGER, md5 TEXT, sha1 TEXT, sha256 TEXT,
+  is_device INTEGER DEFAULT 0, added REAL, last_verified REAL, verify_ok INTEGER);
+CREATE TABLE IF NOT EXISTS custody(id INTEGER PRIMARY KEY, evidence_id INTEGER NOT NULL, ts REAL,
+  actor TEXT, action TEXT, detail TEXT);
+CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, case_id INTEGER, ts REAL, action TEXT, detail TEXT);
+CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, case_id INTEGER, kind TEXT, params TEXT, status TEXT,
+  progress REAL DEFAULT 0, message TEXT DEFAULT '', result TEXT, provenance TEXT, created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, case_id INTEGER NOT NULL, ts REAL, kind TEXT,
+  ref TEXT, body TEXT, tags TEXT DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, case_id INTEGER NOT NULL, ts REAL, source TEXT,
+  type TEXT, description TEXT, evidence_id INTEGER, ref TEXT, tags TEXT DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS progress(id INTEGER PRIMARY KEY, item TEXT NOT NULL, kind TEXT, score REAL,
+  max_score REAL, detail TEXT, ts REAL);
+CREATE INDEX IF NOT EXISTS ix_events_case ON events(case_id, ts);
+"""
+
+_local = threading.local()
+
+
+def conn() -> sqlite3.Connection:
+    c = getattr(_local, "c", None)
+    if c is None:
+        config.ensure_dirs()
+        c = sqlite3.connect(config.DB_PATH, timeout=30)
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA journal_mode=WAL")
+        c.execute("PRAGMA foreign_keys=ON")
+        c.executescript(SCHEMA)
+        _local.c = c
+    return c
+
+
+def q(sql, args=()):
+    return [dict(r) for r in conn().execute(sql, args).fetchall()]
+
+
+def one(sql, args=()):
+    r = conn().execute(sql, args).fetchone()
+    return dict(r) if r else None
+
+
+def ex(sql, args=()) -> int:
+    c = conn()
+    cur = c.execute(sql, args)
+    c.commit()
+    return cur.lastrowid
+
+
+def audit(case_id, action, **detail):
+    ex("INSERT INTO audit(case_id, ts, action, detail) VALUES(?,?,?,?)",
+       (case_id, time.time(), action, json.dumps(detail, ensure_ascii=False)))

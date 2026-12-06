@@ -1,0 +1,17 @@
+# The 16 professional areas. `route` is the UI path; links connect to the education graph.
+- {id: f01-disk-explorer, no: 1, title: {ko: 디스크 탐색기, en: Disk Explorer}, route: /pro/disk, links: [c-storage-basics, c-partition-tables, v-fat-delete]}
+- {id: f02-deleted-recovery, no: 2, title: {ko: 삭제 파일 복구, en: Deleted File Recovery}, route: /pro/deleted, links: [c-deletion, v-fat-delete, p-deleted-basic, p-deleted-overwrite]}
+- {id: f03-partition-recovery, no: 3, title: {ko: 파티션 복구, en: Partition Recovery}, route: /pro/partition, links: [c-partition-tables, p-partition]}
+- {id: f04-carving, no: 4, title: {ko: 파일 카빙, en: File Carving}, route: /pro/carving, links: [c-carving, p-carving]}
+- {id: f05-media-recovery, no: 5, title: {ko: 미디어 복구, en: Media Recovery}, route: /pro/media, links: [c-carving]}
+- {id: f06-imaging, no: 6, title: {ko: 디스크 이미징, en: Disk Imaging}, route: /pro/imaging, links: [c-imaging, v-ddrescue, p-imaging]}
+- {id: f07-hex, no: 7, title: {ko: Hex·섹터 뷰어, en: Hex & Sector Viewer}, route: /pro/hex, links: [c-storage-basics, c-partition-tables]}
+- {id: f08-memory, no: 8, title: {ko: 메모리 포렌식, en: Memory Forensics}, route: /pro/memory, links: [c-memory]}
+- {id: f09-windows, no: 9, title: {ko: Windows 포렌식, en: Windows Forensics}, route: /pro/windows, links: [c-timestamps]}
+- {id: f10-linux, no: 10, title: {ko: Linux 포렌식, en: Linux Forensics}, route: /pro/linux, links: [c-timestamps]}
+- {id: f11-network, no: 11, title: {ko: 네트워크 포렌식, en: Network Forensics}, route: /pro/network, links: [c-network]}
+- {id: f12-browser-meta, no: 12, title: {ko: 브라우저·메타데이터, en: Browser & Metadata}, route: /pro/metadata, links: [c-timestamps]}
+- {id: f13-timeline, no: 13, title: {ko: 타임라인 분석, en: Timeline Analysis}, route: /pro/timeline, links: [c-timestamps]}
+- {id: f14-evidence, no: 14, title: {ko: 증거 센터, en: Evidence Center}, route: /pro/evidence, links: [c-hash-integrity, v-hash, c-legal-ethics]}
+- {id: f15-reports, no: 15, title: {ko: 보고서·내보내기, en: Reports & Export}, route: /pro/reports, links: [c-reporting]}
+- {id: f16-case, no: 16, title: {ko: 사건 작업공간, en: Case Workspace}, route: /pro/case, links: [c-legal-ethics]}

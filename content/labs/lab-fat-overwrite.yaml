@@ -1,0 +1,13 @@
+id: lab-fat-overwrite
+title: {ko: "중급: 덮어쓰기가 섞인 삭제", en: "Intermediate: deletion with overwrite"}
+seed: 2002
+size_mb: 16
+ops:
+  - {op: add, path: SECRET.PDF, gen: pdf, size: 8000}
+  - {op: add, path: TRIP1.JPG, gen: jpeg, size: 60000}
+  - {op: add, path: TRIP2.JPG, gen: jpeg, size: 30000}
+  - {op: add, path: MEMO.TXT, gen: text, size: 4000}
+  - {op: delete, path: TRIP1.JPG}
+  - {op: delete, path: SECRET.PDF}
+  - {op: add, path: NEWNOTE.TXT, gen: text, size: 20000}
+  - {op: delete, path: MEMO.TXT}

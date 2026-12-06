@@ -1,0 +1,11 @@
+id: lab-insider-usb
+title: {ko: "사건: 반납된 USB", en: "Case: returned USB"}
+seed: 7007
+size_mb: 16
+label: WORKUSB
+ops:
+  - {op: mkdir, path: WORK}
+  - {op: add, path: WORK/WEEKLY.TXT, gen: text, size: 2500}
+  - {op: add, path: WORK/DESIGN.PDF, gen: pdf, size: 9000}
+  - {op: add, path: WORK/CHART.PNG, gen: png, size: 7000}
+  - {op: delete, path: WORK/DESIGN.PDF}

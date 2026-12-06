@@ -1,0 +1,78 @@
+- id: a-fat-delete-mcq
+  type: mcq
+  area: recovery
+  q: FAT에서 파일을 삭제하면 일반적으로 일어나는 일은?
+  options: [데이터 클러스터가 0으로 지워진다, "디렉터리 엔트리 첫 바이트가 0xE5가 되고 FAT 체인이 0이 된다", 파일이 휴지통 폴더로 이동한다, 파티션 테이블에서 파일이 제거된다]
+  answer: 1
+  explain: 데이터는 남고 메타데이터만 바뀐다. 그래서 복구가 가능하다.
+  links: [c-deletion, v-fat-delete]
+- id: a-why-partial
+  type: explain
+  area: recovery
+  q: 삭제 파일 TRIP1.JPG가 '부분 복구(B)' 등급을 받았다. 왜 그런지 설명하라.
+  rubric: ["덮어|overwrit", "클러스터|cluster|블록|block", "재할당|할당|realloc|alloc|새 파일|new file"]
+  explain: 삭제 후 새 파일이 해제된 클러스터 일부에 할당되어 앞부분이 덮어써졌다. 남은 클러스터만 원본이다.
+  links: [c-deletion, v-fat-delete, p-deleted-overwrite]
+- id: a-carving-fragment
+  type: mcq
+  area: recovery
+  q: 헤더와 푸터가 모두 정상인 카빙 결과 JPEG가 열면 깨져 보인다. 가장 가능성 높은 원인은?
+  options: [JPEG 압축 품질이 낮다, 파일이 조각나 중간에 다른 데이터가 섞였다, 해시 알고리즘이 잘못됐다, 클러스터 크기가 너무 크다]
+  answer: 1
+  explain: 헤더-푸터 카빙은 연속 저장을 가정한다.
+  links: [c-carving, p-carving]
+- id: a-mbr-sig
+  type: mcq
+  area: disk
+  q: MBR 섹터의 오프셋 510–511에 있어야 하는 값은?
+  options: ["EF 53", "55 AA", "EB 3C", "FF D8"]
+  answer: 1
+  explain: 부트 시그니처 0x55 0xAA.
+  links: [c-partition-tables]
+- id: a-gpt-backup
+  type: mcq
+  area: disk
+  q: GPT가 MBR보다 손상 복구에 유리한 이유는?
+  options: [파티션이 4개로 제한되어서, 디스크 끝에 백업 헤더와 CRC32가 있어서, 섹터 크기가 커서, 부트 코드가 없어서]
+  answer: 1
+  explain: 백업 헤더·엔트리와 CRC로 손상을 감지하고 복원할 수 있다.
+  links: [c-partition-tables]
+- id: a-imaging-order
+  type: explain
+  area: imaging
+  q: 불량 섹터가 많은 디스크에서 직접 스캔보다 이미징을 먼저 해야 하는 이유와 ddrescue식 2단계 전략을 설명하라.
+  rubric: ["악화|손상|degrad|fail", "이미지|image", "건너|skip", "재시도|retry|섹터 단위|sector"]
+  explain: 읽기 자체가 디스크를 악화시킬 수 있으므로 한 번에 최대한 확보하고, 쉬운 구역을 먼저 읽고 어려운 구역은 나중에 섹터 단위로 재시도한다.
+  links: [c-imaging, v-ddrescue]
+- id: a-hash-why
+  type: mcq
+  area: evidence
+  q: 증거 이미지 분석 전후에 해시를 비교하는 목적은?
+  options: [압축률 확인, 분석이 증거를 변경하지 않았음을 증명, 파일 형식 확인, 암호 해제]
+  answer: 1
+  explain: 무결성 증명이 증거 능력의 기반이다.
+  links: [c-hash-integrity, v-hash]
+- id: a-tz
+  type: mcq
+  area: timeline
+  q: FAT 타임스탬프의 특징으로 옳은 것은?
+  options: [UTC 100ns 단위, 로컬 시간 2초 단위, 유닉스 시간 나노초 단위, 시간 정보가 없다]
+  answer: 1
+  explain: FAT은 로컬 시간·2초 해상도. 타임라인 통합 시 시간대 정규화가 필요하다.
+  links: [c-timestamps]
+- id: a-sni
+  type: mcq
+  area: network
+  q: HTTPS 통신 내용이 암호화돼 있어도 접속 도메인을 알 수 있는 TLS 필드는?
+  options: [Cipher Suite, SNI (Server Name Indication), Session Ticket, ALPN만]
+  answer: 1
+  explain: ClientHello의 SNI는 (ECH를 쓰지 않으면) 평문이다.
+  links: [c-network]
+- id: a-ethics
+  type: mcq
+  area: ethics
+  q: 사건과 무관한 개인 사진이 발견됐을 때 바람직한 처리는?
+  options: [보고서에 모두 첨부한다, 열람을 최소화하고 보고서에서 제외한다, 즉시 삭제한다, 동료와 공유한다]
+  answer: 1
+  explain: 원본은 보존하되(삭제 금지) 무관한 개인정보는 최소 열람·비공개.
+  links: [c-legal-ethics]

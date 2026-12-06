@@ -1,0 +1,22 @@
+- {id: g-sector, term: {ko: 섹터, en: Sector}, def: 저장장치의 최소 읽기·쓰기 단위(512B 또는 4096B)., links: [c-storage-basics]}
+- {id: g-cluster, term: {ko: 클러스터, en: Cluster}, def: 파일시스템의 할당 단위(여러 섹터 묶음)., links: [c-storage-basics]}
+- {id: g-slack, term: {ko: 슬랙 공간, en: Slack space}, def: 할당된 클러스터 중 파일 끝 이후의 남는 영역., links: [c-storage-basics]}
+- {id: g-unalloc, term: {ko: 미할당 공간, en: Unallocated space}, def: 어떤 파일에도 할당되지 않은 영역. 삭제 데이터가 남아 있을 수 있다., links: [c-deletion]}
+- {id: g-mbr, term: {ko: MBR, en: Master Boot Record}, def: LBA 0의 부트 코드와 4개 파티션 엔트리., links: [c-partition-tables]}
+- {id: g-gpt, term: {ko: GPT, en: GUID Partition Table}, def: CRC와 백업 헤더를 갖춘 UEFI 파티션 테이블., links: [c-partition-tables]}
+- {id: g-lba, term: {ko: LBA, en: Logical Block Addressing}, def: 섹터를 0부터 번호로 주소 지정하는 방식., links: [c-storage-basics]}
+- {id: g-fat, term: {ko: FAT, en: File Allocation Table}, def: 클러스터 체인을 기록하는 테이블이자 파일시스템 이름., links: [c-fat]}
+- {id: g-mft, term: {ko: MFT, en: Master File Table}, def: NTFS의 파일별 1 KiB 레코드 테이블., links: [c-deletion]}
+- {id: g-inode, term: {ko: 아이노드, en: inode}, def: ext 계열의 파일 메타데이터 구조., links: [c-deletion]}
+- {id: g-carving, term: {ko: 카빙, en: Carving}, def: 메타데이터 없이 시그니처로 파일을 추출하는 기법., links: [c-carving]}
+- {id: g-signature, term: {ko: 시그니처, en: Magic number}, def: 파일 형식을 나타내는 고정 바이트열., links: [c-carving]}
+- {id: g-fragment, term: {ko: 단편화, en: Fragmentation}, def: 파일이 연속되지 않은 여러 위치에 저장된 상태., links: [c-carving]}
+- {id: g-trim, term: {ko: TRIM, en: TRIM}, def: SSD에 해제된 블록을 알려 내부적으로 지우게 하는 명령., links: [c-deletion]}
+- {id: g-image, term: {ko: 디스크 이미지, en: Disk image}, def: 저장장치 전체를 비트 단위로 복제한 파일., links: [c-imaging]}
+- {id: g-e01, term: {ko: E01, en: EnCase Evidence File}, def: 압축·메타데이터·해시를 포함하는 포렌식 이미지 포맷., links: [c-imaging]}
+- {id: g-mapfile, term: {ko: 맵 파일, en: Map file}, def: 이미징 중 읽은/실패한 구역을 기록해 재개를 가능하게 하는 파일., links: [c-imaging]}
+- {id: g-hash, term: {ko: 해시, en: Hash}, def: 임의 데이터의 고정 길이 지문., links: [c-hash-integrity]}
+- {id: g-coc, term: {ko: 증거 관리 연속성, en: Chain of Custody}, def: 증거의 취득·이동·접근 이력을 끊김 없이 기록한 것., links: [c-legal-ethics]}
+- {id: g-macb, term: {ko: MACB, en: MACB timestamps}, def: Modified·Accessed·Changed·Born 시각., links: [c-timestamps]}
+- {id: g-sni, term: {ko: SNI, en: Server Name Indication}, def: TLS 핸드셰이크에서 접속 도메인을 알리는 확장., links: [c-network]}
+- {id: g-provenance, term: {ko: 분석 출처, en: Provenance}, def: 결과를 만든 엔진·버전·명령·입력 해시 기록., links: [c-reporting]}

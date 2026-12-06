@@ -1,0 +1,31 @@
+id: s-insider-leak
+title: {ko: "퇴사 예정자의 설계 문서 유출", en: "Departing employee data leak"}
+level: 2
+duration_min: 40
+skills: [deleted-recovery, network, timeline, reporting]
+simulated: true
+briefing: |
+  A사 연구원 김OO(가명)이 퇴사 이틀 전 업무용 USB를 반납했다. 보안팀은 설계 문서 유출을 의심한다.
+  제공 증거: ① 반납된 USB 이미지 ② 해당 PC의 네트워크 캡처(PCAP). 
+  모든 데이터는 교육용으로 생성된 가상 데이터다.
+evidence:
+  - {id: ev-usb, kind: disk, lab: lab-insider-usb}
+  - {id: ev-pcap, kind: pcap, generator: insider-leak}
+questions:
+  - id: q1
+    q: USB에서 삭제된 설계 문서의 파일명은?
+    accept: [DESIGN.PDF]
+    explain: 삭제 파일 복구에서 _ESIGN.PDF가 보인다. FAT은 첫 글자를 0xE5로 바꾸므로 원래 첫 글자는 추정해야 한다(D).
+  - id: q2
+    q: 문서가 업로드된 외부 도메인은?
+    accept: [files.exfil-drop.example]
+    explain: DNS 질의와 HTTP Host 헤더 모두에서 같은 도메인이 보인다.
+  - id: q3
+    q: 업로드 요청의 URI 경로는?
+    accept: [/upload/design.zip]
+    explain: 네트워크 포렌식의 HTTP 요청 목록에서 확인한다.
+  - id: q4
+    q: 유출 직후 증거 인멸 시도로 볼 수 있는 행위는?
+    accept: [삭제, delete]
+    explain: 업로드 후 USB의 원본 문서를 삭제했다. 삭제 시각과 업로드 시각을 타임라인에서 비교하라.
+links: [c-network, c-deletion, c-reporting, f11-network, f16-case]

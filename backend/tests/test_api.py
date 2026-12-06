@@ -1,0 +1,82 @@
+import time
+
+from fastapi.testclient import TestClient
+
+from dfc import api, edu, jobs
+
+c = TestClient(api.app)
+
+
+def _wait(jid):
+    j = jobs.wait(jid)
+    assert j["status"] == "done", j
+    return j
+
+
+def test_system_and_content_graph():
+    s = c.get("/api/system").json()
+    assert s["mode"] == "read-only" and any(e["id"] == "sleuthkit" and e["available"] for e in s["engines"])
+    assert edu.broken_links() == []
+    feats = c.get("/api/edu/content?kind=features").json()
+    assert len(feats) == 16
+    item = c.get("/api/edu/item/c-deletion").json()
+    kinds = {r["kind"] for r in item["related"]}
+    assert {"features", "visuals", "practice"} <= kinds
+
+
+def test_practice_flow_end_to_end():
+    st = c.post("/api/edu/practice/p-deleted-overwrite/start").json()
+    eid, cid = st["evidence_id"], st["case_id"]
+    _wait(c.get(f"/api/cases/{cid}").json()["jobs"][-1]["id"])   # hash job
+    ev = c.get(f"/api/evidence/{eid}").json()
+    assert ev["sha256"] and ev["custody"]
+    dl = c.get(f"/api/evidence/{eid}/deleted?offset=1048576").json()
+    good = [d["inode"] for d in dl if d["grade"] == "A"]
+    j = c.post("/api/jobs", json={"kind": "recover_deleted", "case_id": cid,
+                                   "params": {"evidence_id": eid, "offset": 1048576, "inodes": good}}).json()
+    rj = _wait(j["id"])
+    assert rj["provenance"]["engine"].startswith("The Sleuth Kit")
+    g = c.post("/api/edu/practice/p-deleted-overwrite/grade", json={"job_ids": [j["id"]]}).json()
+    assert g["score"] == 1.0 and not g["missed"]
+    # integrity re-verify after analysis: evidence must be unchanged
+    v = _wait(c.post(f"/api/evidence/{eid}/verify").json()["job"])
+    assert v["result"]["verify"] is True
+    r = c.get(f"/api/cases/{cid}/report.html").text
+    assert "TRAINING CASE" in r and ev["sha256"] in r
+
+
+def test_investigation_and_assessment():
+    st = c.post("/api/edu/scenario/s-insider-leak/start").json()
+    pcap = st["evidence"][1]
+    net = c.get(f"/api/evidence/{pcap}/network").json()
+    assert any(h["http.host"] == "files.exfil-drop.example" for h in net["http"])
+    _wait(c.post("/api/jobs", json={"kind": "timeline", "case_id": st["case_id"],
+                                     "params": {"evidence_id": pcap}}).json()["id"])
+    assert c.get(f"/api/cases/{st['case_id']}/timeline?q=exfil").json()
+    g = c.post("/api/edu/scenario/s-insider-leak/grade", json={"answers": {
+        "q1": {"answer": "DESIGN.PDF", "evidence": ["ev-usb"]}, "q2": {"answer": "files.exfil-drop.example"}}}).json()
+    assert g["questions"][0]["points"] == 1.0 and g["questions"][1]["points"] == 0.5
+    a = c.post("/api/edu/assessment/grade", json={"answers": {"a-mbr-sig": 1, "a-why-partial":
+                                                              "새 파일이 클러스터 일부를 덮어써서"}}).json()
+    assert a["score"] > 0.9
+    assert "recommend" in c.get("/api/edu/progress").json()
+
+
+def test_partition_job_and_hex():
+    st = c.post("/api/edu/practice/p-partition/start").json()
+    j = _wait(c.post("/api/jobs", json={"kind": "partition_scan", "case_id": st["case_id"],
+                                         "params": {"evidence_id": st["evidence_id"]}}).json()["id"])
+    cand = j["result"]["candidates"][0]
+    assert cand["opens"] and cand["preview_files"] > 0
+    h = c.get(f"/api/evidence/{st['evidence_id']}/hex?offset={cand['offset']}").json()
+    assert h["template"] == "fat_boot"
+    g = c.post("/api/edu/practice/p-partition/grade", json={"start_lba": cand["start_lba"]}).json()
+    assert g["score"] == 1.0
+
+
+def test_safety_refusal_is_403(tmp_path):
+    st = c.post("/api/edu/practice/p-deleted-basic/start").json()
+    ev = c.get(f"/api/evidence/{st['evidence_id']}").json()
+    j = c.post("/api/jobs", json={"kind": "carve", "params": {"evidence_id": st["evidence_id"],
+                                                              "out_dir": ev["path"] + "/x"}}).json()
+    assert jobs.wait(j["id"])["status"] == "failed"

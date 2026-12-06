@@ -1,0 +1,330 @@
+"""Disk/image access on top of The Sleuth Kit (pytsk3). Read-only by construction: images are opened O_RDONLY."""
+import hashlib
+import os
+from pathlib import Path
+
+import pytsk3
+
+from . import safety
+
+SECTOR = 512
+
+
+class EwfImg(pytsk3.Img_Info):
+    """E01 support: pyewf handle exposed as a TSK image."""
+
+    def __init__(self, path):
+        import pyewf
+        self._h = pyewf.handle()
+        self._h.open(pyewf.glob(str(path)))
+        super().__init__(url="", type=pytsk3.TSK_IMG_TYPE_EXTERNAL)
+
+    def close(self):
+        self._h.close()
+
+    def read(self, offset, size):
+        self._h.seek(offset)
+        return self._h.read(size)
+
+    def get_size(self):
+        return self._h.get_media_size()
+
+
+def open_image(path):
+    p = str(path)
+    if p.lower().endswith((".e01", ".ex01")):
+        return EwfImg(p)
+    return pytsk3.Img_Info(p)
+
+
+def image_kind(path):
+    if safety.is_block_device(path):
+        return "device"
+    with open(path, "rb") as f:
+        head = f.read(8)
+    if head.startswith(b"EVF\x09\x0d\x0a\xff\x00"):
+        return "e01"
+    if head.startswith(b"\xd4\xc3\xb2\xa1") or head.startswith(b"\x0a\x0d\x0d\x0a") or head.startswith(b"\xa1\xb2\xc3\xd4"):
+        return "pcap"
+    return "raw"
+
+
+def hash_file(path, algos=("md5", "sha1", "sha256"), progress=None, chunk=4 << 20):
+    hs = {a: hashlib.new(a) for a in algos}
+    total = os.path.getsize(path) or 1
+    done = 0
+    with open(path, "rb") as f:
+        while b := f.read(chunk):
+            for h in hs.values():
+                h.update(b)
+            done += len(b)
+            if progress:
+                progress(done / total)
+    return {a: h.hexdigest() for a, h in hs.items()}
+
+
+FS_NAMES = {}
+for _n in dir(pytsk3):
+    if _n.startswith("TSK_FS_TYPE_") and isinstance(getattr(pytsk3, _n), int):
+        FS_NAMES.setdefault(int(getattr(pytsk3, _n)), _n[12:])
+
+
+def volumes(img):
+    """Partition table via TSK volume system; empty list -> filesystem starts at offset 0."""
+    try:
+        vs = pytsk3.Volume_Info(img)
+    except OSError:
+        return {"scheme": None, "block_size": SECTOR, "partitions": []}
+    scheme = {pytsk3.TSK_VS_TYPE_DOS: "MBR", pytsk3.TSK_VS_TYPE_GPT: "GPT"}.get(vs.info.vstype, str(vs.info.vstype))
+    parts = []
+    for p in vs:
+        parts.append({"addr": p.addr, "start": p.start, "length": p.len, "desc": p.desc.decode(errors="replace"),
+                      "allocated": bool(p.flags & pytsk3.TSK_VS_PART_FLAG_ALLOC),
+                      "offset": p.start * vs.info.block_size})
+    return {"scheme": scheme, "block_size": vs.info.block_size, "partitions": parts}
+
+
+def filesystems(img):
+    """Every partition (or offset 0) where a filesystem opens, plus encryption hints."""
+    vi = volumes(img)
+    offsets = [p["offset"] for p in vi["partitions"] if p["allocated"]] or [0]
+    out = []
+    for off in offsets:
+        entry = {"offset": off, "fs": None, "encryption": detect_encryption(img, off)}
+        try:
+            fs = pytsk3.FS_Info(img, offset=off)
+            i = fs.info
+            entry.update(fs=FS_NAMES.get(int(i.ftype), str(i.ftype)), block_size=i.block_size,
+                         block_count=i.block_count, root_inum=i.root_inum)
+        except OSError:
+            pass
+        out.append(entry)
+    return {"volume": vi, "filesystems": out, "size": img.get_size()}
+
+
+def detect_encryption(img, off):
+    head = img.read(off, 4096)
+    if head[3:11] == b"-FVE-FS-":
+        return "BitLocker"
+    if head[:6] == b"LUKS\xba\xbe":
+        return "LUKS"
+    if head[:4] == b"SKEL" or head[0x200:0x204] == b"VERA":
+        return "VeraCrypt?"
+    return None
+
+
+def _runs(f):
+    runs = []
+    for attr in f:
+        if attr.info.type not in (pytsk3.TSK_FS_ATTR_TYPE_DEFAULT, pytsk3.TSK_FS_ATTR_TYPE_NTFS_DATA):
+            continue
+        for r in attr:
+            if r.len and not (r.flags & pytsk3.TSK_FS_ATTR_RUN_FLAG_SPARSE):
+                runs.append((r.addr, r.len))
+    return runs
+
+
+def walk(fs, limit=200_000):
+    """Yield (path, File, name_flags) for every entry incl. deleted, guarding loops/huge trees."""
+    seen = set()
+    stack = [("", fs.open_dir(inode=fs.info.root_inum))]
+    n = 0
+    while stack:
+        base, d = stack.pop()
+        for f in d:
+            name = f.info.name.name.decode(errors="replace")
+            if name in (".", "..") or not f.info.meta:
+                if name not in (".", "..") and f.info.name.flags & pytsk3.TSK_FS_NAME_FLAG_UNALLOC:
+                    yield f"{base}/{name}", f  # deleted name whose metadata is gone
+                continue
+            path = f"{base}/{name}"
+            yield path, f
+            n += 1
+            if n >= limit:
+                return
+            if f.info.meta.type == pytsk3.TSK_FS_META_TYPE_DIR and f.info.meta.addr not in seen:
+                seen.add(f.info.meta.addr)
+                try:
+                    stack.append((path, f.as_directory()))
+                except OSError:
+                    pass
+
+
+def _entry(path, f):
+    m, nm = f.info.meta, f.info.name
+    deleted = bool(nm.flags & pytsk3.TSK_FS_NAME_FLAG_UNALLOC) or bool(m and m.flags & pytsk3.TSK_FS_META_FLAG_UNALLOC)
+    e = {"path": path, "name": nm.name.decode(errors="replace"), "deleted": deleted,
+         "inode": m.addr if m else None, "size": m.size if m else 0,
+         "type": ("dir" if m and m.type == pytsk3.TSK_FS_META_TYPE_DIR else "file") if m else "unknown"}
+    if m:
+        e.update(mtime=m.mtime, atime=m.atime, ctime=m.ctime, crtime=m.crtime)
+    return e
+
+
+def list_files(img, offset, deleted_only=False):
+    fs = pytsk3.FS_Info(img, offset=offset)
+    entries = [_entry(p, f) for p, f in walk(fs)]
+    return [e for e in entries if e["deleted"]] if deleted_only else entries
+
+
+MAGIC = {".jpg": [b"\xff\xd8\xff"], ".jpeg": [b"\xff\xd8\xff"], ".png": [b"\x89PNG"], ".gif": [b"GIF8"],
+         ".pdf": [b"%PDF"], ".zip": [b"PK\x03\x04"], ".docx": [b"PK\x03\x04"], ".xlsx": [b"PK\x03\x04"],
+         ".pptx": [b"PK\x03\x04"], ".bmp": [b"BM"], ".mp4": [b"ftyp"], ".txt": []}
+
+
+def deleted_with_recoverability(img, offset):
+    """Deleted files with a recoverability grade and the evidence behind it (master prompt area 02)."""
+    fs = pytsk3.FS_Info(img, offset=offset)
+    bs = fs.info.block_size
+    owner = {}  # block -> allocated path; shortcut: whole-FS walk is O(files), switch to TSK block bitmap for >1M files
+    items = []
+    for path, f in walk(fs):
+        m = f.info.meta
+        if not m or m.type != pytsk3.TSK_FS_META_TYPE_REG:
+            if f.info.name.flags & pytsk3.TSK_FS_NAME_FLAG_UNALLOC and not m:
+                items.append((path, f, []))
+            continue
+        e = _entry(path, f)
+        runs = _runs(f) if m.size else []
+        if e["deleted"]:
+            items.append((path, f, runs))
+        else:
+            for a, ln in runs:
+                for b in range(a, a + ln):
+                    owner.setdefault(b, path)
+    out = []
+    for path, f, runs in items:
+        e = _entry(path, f)
+        blocks = [b for a, ln in runs for b in range(a, a + ln)]
+        need = -(-e["size"] // bs) if e["size"] else 0
+        reasons = []
+        if blocks and need > len(blocks) and "FAT" in FS_NAMES.get(int(fs.info.ftype), ""):
+            # FAT zeroes the chain on delete; TSK (and every FAT undeleter) assumes contiguous clusters
+            blocks = list(range(blocks[0], blocks[0] + need))
+            reasons.append("FAT 체인 소실 → 시작 클러스터부터 연속 저장 가정(조각난 파일이면 내용이 섞임) / "
+                           "FAT chain lost, contiguity assumed")
+        blocks = blocks[:need] if need else blocks
+        taken = [b for b in blocks if b in owner]
+        if not blocks:
+            grade, reasons = "D", ["메타데이터에 데이터 위치 정보가 없음(블록 포인터 소거) → 카빙 필요 / no data runs left"]
+        else:
+            ratio = len(taken) / len(blocks)
+            if ratio == 0:
+                grade = "A"
+                reasons.append(f"{len(blocks)}개 블록 모두 미할당 상태 / all {len(blocks)} blocks unallocated")
+            elif ratio < 1:
+                grade = "B"
+                reasons.append(f"{len(taken)}/{len(blocks)} 블록이 다른 파일에 재할당됨 / partially reallocated")
+            else:
+                grade = "C"
+                reasons.append("모든 블록이 다른 파일에 재할당됨(덮어쓰기 가능성 높음) / fully reallocated")
+            if taken:
+                reasons.append("재할당 소유자: " + ", ".join(sorted({owner[b] for b in taken})[:3]))
+            ext = Path(e["name"]).suffix.lower()
+            if MAGIC.get(ext):
+                head = _read_blocks(img, offset, bs, blocks[:1], 16)
+                ok = any(head.startswith(mg) or mg in head[:12] for mg in MAGIC[ext])
+                reasons.append("파일 헤더 시그니처 일치" if ok else "파일 헤더 시그니처 불일치(내용 손상/덮어쓰기)")
+                if not ok and grade == "A":
+                    grade = "B"
+            if grade == "A" and e["inode"] and e["size"] <= 32 << 20:  # shortcut: skip >32MiB, stream-validate later
+                v = validate_bytes(e["name"], read_file(img, offset, e["inode"]))
+                if v["ok"] is False:
+                    grade = "B"
+                    reasons.append(f"복구 예상 내용 구조 검증 실패({v['why']}) → 조각났거나 일부 손상 / "
+                                   "predicted content fails structure check (likely fragmented)")
+        e.update(grade=grade, reasons=reasons, blocks=len(blocks), reallocated=len(taken),
+                 first_block=blocks[0] if blocks else None)
+        out.append(e)
+    return out
+
+
+def _read_blocks(img, fs_offset, bs, blocks, size):
+    data = b""
+    for b in blocks:
+        data += img.read(fs_offset + b * bs, bs)
+        if len(data) >= size:
+            break
+    return data[:size]
+
+
+def read_file(img, offset, inode, path=None, max_bytes=None):
+    """Read file content by inode (works for deleted entries whose metadata survives)."""
+    fs = pytsk3.FS_Info(img, offset=offset)
+    f = fs.open_meta(inode=inode)
+    size = f.info.meta.size if max_bytes is None else min(max_bytes, f.info.meta.size)
+    out, off = bytearray(), 0
+    while off < size:
+        chunk = f.read_random(off, min(1 << 20, size - off))
+        if not chunk:
+            break
+        out += chunk
+        off += len(chunk)
+    return bytes(out)
+
+
+def recover(img, offset, inodes, out_dir, source_path):
+    """Recover files by inode into out_dir with path-safety and hash for each output."""
+    out_dir = safety.check_output_dir(out_dir, source_path)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    fs = pytsk3.FS_Info(img, offset=offset)
+    results = []
+    names = {f.info.meta.addr: p for p, f in walk(fs) if f.info.meta}
+    for ino in inodes:
+        data = read_file(img, offset, ino)
+        rel = names.get(ino, f"inode_{ino}").lstrip("/").replace("/", "__")
+        dst = safety.safe_join(out_dir, f"{ino}_{rel}")
+        dst.write_bytes(data)
+        results.append({"inode": ino, "path": names.get(ino), "out": str(dst), "size": len(data),
+                        "sha256": hashlib.sha256(data).hexdigest(), "valid": validate_bytes(rel, data)})
+    return results
+
+
+def validate_bytes(name, data):
+    """Result verification: does the content look like the type its name claims (header/trailer)?"""
+    ext = Path(name).suffix.lower()
+    if not data:
+        return {"ok": False, "why": "empty"}
+    if ext in (".jpg", ".jpeg"):
+        ok = data[:3] == b"\xff\xd8\xff" and b"\xff\xd9" in data[-64:]
+        return {"ok": ok, "why": "JPEG SOI/EOI" + ("" if ok else " 불일치")}
+    if ext == ".png":
+        ok = data[:8] == b"\x89PNG\r\n\x1a\n" and b"IEND" in data[-16:]
+        return {"ok": ok, "why": "PNG signature/IEND" + ("" if ok else " 불일치")}
+    if ext == ".pdf":
+        ok = data[:4] == b"%PDF" and b"%%EOF" in data[-1024:]
+        return {"ok": ok, "why": "PDF header/%%EOF" + ("" if ok else " 불일치")}
+    if ext in MAGIC and MAGIC[ext]:
+        ok = any(data.startswith(m) for m in MAGIC[ext])
+        return {"ok": ok, "why": "magic"}
+    return {"ok": None, "why": "검증 규칙 없음 / no validator"}
+
+
+class PatchedImg(pytsk3.Img_Info):
+    """Copy-on-read overlay: original image + in-memory sector patches. Lets partition fixes be previewed
+    without writing anything to the evidence (master prompt area 03: apply to image first)."""
+
+    def __init__(self, base, patches: dict[int, bytes]):
+        self._b, self._p = base, patches
+        super().__init__(url="", type=pytsk3.TSK_IMG_TYPE_EXTERNAL)
+
+    def read(self, offset, size):
+        data = bytearray(self._b.read(offset, size))
+        for poff, pb in self._p.items():
+            lo, hi = max(offset, poff), min(offset + len(data), poff + len(pb))
+            if lo < hi:
+                data[lo - offset:hi - offset] = pb[lo - poff:hi - poff]
+        return bytes(data)
+
+    def get_size(self):
+        return self._b.get_size()
+
+
+def mbr_with_partition(img, start_lba, sectors, ptype=0x0E, slot=0):
+    """Return a patched MBR sector containing the given partition entry (for preview/export)."""
+    import struct
+    mbr = bytearray(img.read(0, SECTOR))
+    if mbr[510:512] != b"\x55\xaa":
+        mbr[510:512] = b"\x55\xaa"
+    struct.pack_into("<B3sB3sII", mbr, 446 + 16 * slot, 0, b"\xfe\xff\xff", ptype, b"\xfe\xff\xff", start_lba, sectors)
+    return bytes(mbr)

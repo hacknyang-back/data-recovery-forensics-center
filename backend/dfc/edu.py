@@ -1,0 +1,166 @@
+"""Education layer over the shared core: content store, Concept<->Feature<->Visual<->Practice<->Investigation<->
+Assessment ID graph, manifest-based grading, progress & weakness-driven recommendations."""
+import json
+import time
+from functools import lru_cache
+
+import yaml
+
+from . import config, db, jobs, services
+
+KINDS = ("concepts", "features", "visuals", "practice", "scenarios", "assessment", "glossary", "easy")
+
+
+@lru_cache(maxsize=1)
+def content():
+    """All content items keyed by id. Each YAML file holds a list of items (or one item)."""
+    items = {}
+    for kind in KINDS:
+        d = config.CONTENT_DIR / kind
+        for p in sorted(d.glob("*.yaml")) if d.exists() else []:
+            data = yaml.safe_load(p.read_text(encoding="utf-8"))
+            for it in data if isinstance(data, list) else [data]:
+                assert it["id"] not in items, f"duplicate content id {it['id']}"
+                it["kind"] = kind
+                items[it["id"]] = it
+    # backlinks: every link is bidirectional so every screen can show "related learning / features"
+    for it in items.values():
+        it.setdefault("links", [])
+        it["backlinks"] = []
+    for it in items.values():
+        for l in it["links"]:
+            if l in items:
+                items[l]["backlinks"].append(it["id"])
+    return items
+
+
+def by_kind(kind):
+    return [v for v in content().values() if v["kind"] == kind]
+
+
+def related(item_id):
+    it = content()[item_id]
+    ids = dict.fromkeys(it["links"] + it["backlinks"])
+    return [{"id": i, "kind": content()[i]["kind"], "title": content()[i].get("title")} for i in ids if i in content()]
+
+
+def broken_links():
+    return [(i, l) for i, it in content().items() for l in it["links"] if l not in content()]
+
+
+# ---------------- grading ----------------
+def _submitted_hashes(sub):
+    hashes = set(sub.get("sha256", []))
+    for jid in sub.get("job_ids", []):
+        j = jobs.get(jid)
+        for f in (j or {}).get("result", {}).get("files", []) if j and j["result"] else []:
+            hashes.add(f["sha256"])
+    return hashes
+
+
+def grade_practice(task_id, sub):
+    t = content()[task_id]
+    m = services.lab_manifest(t["lab"])
+    g = t["grading"]
+    found, missed, notes = [], [], []
+    if g["type"] in ("recover_deleted", "carve"):
+        targets = [f for f in m["files"] if f["deleted"] and f["expected"] in g.get("expected", ["recoverable"])]
+        hashes = _submitted_hashes(sub)
+        known = {f["sha256"] for f in m["files"]}
+        for f in targets:
+            (found if f["sha256"] in hashes else missed).append(
+                {"path": f["path"], "expected": f["expected"], "why": WHY.get(f["expected"], "")})
+        bonus = [f["path"] for f in m["files"] if f["deleted"] and f not in targets and f["sha256"] in hashes]
+        wrong = len(hashes - known)
+        if wrong:
+            notes.append(f"정답 매니페스트와 해시가 다른 결과 {wrong}개: 덮어쓰기·조각화로 내용이 섞인 복구물 "
+                         "/ outputs whose hash matches no original (mixed or damaged content)")
+        score = len(found) / len(targets) if targets else 0
+        if bonus:
+            notes.append(f"보너스: 어려운 대상도 복구함 {bonus}")
+    elif g["type"] == "partition":
+        truth = m["partition_damage"]["true_start_lba"]
+        ok = int(sub.get("start_lba", -1)) == truth
+        score = 1.0 if ok else 0.0
+        (found if ok else missed).append({"path": "partition start LBA", "expected": str(truth),
+                                          "why": "부트 섹터의 hidden sectors 필드와 위치를 대조하라"})
+    elif g["type"] == "imaging":
+        truth = {(b["lba"], b["count"]) for b in m["bad_sectors"]}
+        got = {(int(a), int(b)) for a, b in sub.get("bad_sectors", [])}
+        hit = truth & got
+        score = len(hit) / len(truth)
+        found = [{"path": f"LBA {a} x{n}"} for a, n in sorted(hit)]
+        missed = [{"path": f"LBA {a} x{n}", "why": "2단계(섹터 단위 재시도)까지 진행해야 범위가 정확해진다"}
+                  for a, n in sorted(truth - got)]
+    else:
+        raise ValueError(g["type"])
+    return record(task_id, "practice", score, {"found": found, "missed": missed, "notes": notes})
+
+
+WHY = {"recoverable": "메타데이터와 데이터가 모두 남아 있어 완전 복구 가능",
+       "fragmented": "FAT 체인이 지워져 연속 할당 가정이 깨짐 → 조각 순서를 알아야 함",
+       "partially_overwritten": "일부 클러스터가 새 파일로 덮어써짐 → 부분 복구만 가능",
+       "overwritten": "모든 클러스터가 덮어써짐 → 원본 복구 불가"}
+
+
+def grade_investigation(sid, answers):
+    """answers: {question_id: {"answer": str, "evidence": [refs]}}. Conclusions without evidence earn half."""
+    s = content()[sid]
+    per, total = [], 0.0
+    for q in s["questions"]:
+        a = answers.get(q["id"], {})
+        given = str(a.get("answer", "")).strip().lower()
+        ok = any(acc.lower() in given for acc in q["accept"]) if given else False
+        cited = bool(a.get("evidence"))
+        pts = (1.0 if cited else 0.5) if ok else 0.0
+        total += pts
+        per.append({"id": q["id"], "correct": ok, "evidence_cited": cited, "points": pts,
+                    "feedback": q.get("explain") if not ok or not cited else "근거와 함께 정답"})
+    return record(sid, "investigation", total / len(s["questions"]), {"questions": per})
+
+
+def grade_assessment(answers):
+    """MCQ auto-graded; 'explain' items use a keyword rubric (flagged: human review recommended)."""
+    per, by_area = [], {}
+    for q in by_kind("assessment"):
+        if q["id"] not in answers:
+            continue
+        a = answers[q["id"]]
+        if q["type"] == "mcq":
+            score = 1.0 if int(a) == q["answer"] else 0.0
+        else:
+            txt = str(a).lower()
+            hits = [k for k in q["rubric"] if any(alt.lower() in txt for alt in k.split("|"))]
+            score = len(hits) / len(q["rubric"])
+        area = q.get("area", "general")
+        by_area.setdefault(area, []).append(score)
+        per.append({"id": q["id"], "score": score, "explain": q.get("explain"), "type": q["type"],
+                    "review": q["links"] if score < 1 else []})
+    overall = sum(p["score"] for p in per) / len(per) if per else 0
+    areas = {k: sum(v) / len(v) for k, v in by_area.items()}
+    return record("assessment", "assessment", overall, {"items": per, "areas": areas,
+                                                         "note": "서술형은 키워드 루브릭 자동 채점(사람 검토 권장)"})
+
+
+def record(item, kind, score, detail):
+    db.ex("INSERT INTO progress(item, kind, score, max_score, detail, ts) VALUES(?,?,?,?,?,?)",
+          (item, kind, round(score, 4), 1.0, json.dumps(detail, ensure_ascii=False), time.time()))
+    return {"item": item, "score": round(score, 4), **detail}
+
+
+def progress_summary():
+    rows = db.q("SELECT item, kind, MAX(score) best, COUNT(*) attempts, MAX(ts) last FROM progress GROUP BY item")
+    weak = [r["item"] for r in rows if r["best"] < 0.7]
+    recs = []
+    for w in weak:
+        if w in content():
+            recs += [x for x in related(w) if x["kind"] in ("concepts", "visuals", "practice")]
+    last_assess = db.one("SELECT detail FROM progress WHERE kind='assessment' ORDER BY ts DESC LIMIT 1")
+    if last_assess:
+        for it in json.loads(last_assess["detail"])["items"]:
+            for l in it["review"]:
+                if l in content():
+                    recs.append({"id": l, "kind": content()[l]["kind"], "title": content()[l].get("title")})
+    uniq = list({r["id"]: r for r in recs}.values())
+    return {"items": rows, "weak": weak, "recommend": uniq[:10],
+            "areas": json.loads(last_assess["detail"])["areas"] if last_assess else {}}

@@ -1,0 +1,431 @@
+"""DFC HTTP API. Localhost-bound by default; every analysis call is read-only on the evidence."""
+import csv
+import html
+import io
+import json
+import time
+from pathlib import Path
+
+from fastapi import Body, FastAPI, HTTPException
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+from . import config, db, disk, edu, engines, jobs, network, safety, services, templates
+
+from contextlib import asynccontextmanager
+
+
+@asynccontextmanager
+async def _lifespan(_app):
+    config.ensure_dirs()
+    jobs.recover_after_restart()
+    yield
+
+
+app = FastAPI(title="HackNyang DFC", version=config.VERSION, lifespan=_lifespan)
+
+
+@app.exception_handler(safety.SafetyError)
+async def _safety(_, e):
+    from fastapi.responses import JSONResponse
+    return JSONResponse({"detail": str(e), "safety": True}, status_code=403)
+
+
+def _ev(eid):
+    try:
+        return services.evidence(eid)
+    except KeyError:
+        raise HTTPException(404, "evidence not found")
+
+
+def _img(e):
+    try:
+        return disk.open_image(e["path"])
+    except OSError as x:
+        raise HTTPException(422, f"이미지를 열 수 없음: {x}")
+
+
+# ---------------- system ----------------
+@app.get("/api/system")
+def system():
+    return {"version": config.VERSION, "data_dir": str(config.DATA_DIR), "disk": services.disk_free(),
+            "mode": "read-only", "engines": engines.all_engines()}
+
+
+# ---------------- cases ----------------
+@app.get("/api/cases")
+def cases():
+    return db.q("SELECT c.*, (SELECT COUNT(*) FROM evidence e WHERE e.case_id=c.id) n_evidence FROM cases c "
+                "ORDER BY c.id DESC")
+
+
+@app.post("/api/cases")
+def new_case(body: dict = Body(...)):
+    return {"id": services.create_case(body["name"], body.get("description", ""))}
+
+
+@app.get("/api/cases/{cid}")
+def case(cid: int):
+    c = db.one("SELECT * FROM cases WHERE id=?", (cid,))
+    if not c:
+        raise HTTPException(404)
+    c["evidence"] = db.q("SELECT * FROM evidence WHERE case_id=?", (cid,))
+    c["jobs"] = [jobs.get(j["id"]) for j in db.q("SELECT id FROM jobs WHERE case_id=? ORDER BY id DESC", (cid,))]
+    c["notes"] = db.q("SELECT * FROM notes WHERE case_id=? ORDER BY ts DESC", (cid,))
+    c["audit"] = db.q("SELECT * FROM audit WHERE case_id=? ORDER BY ts DESC LIMIT 200", (cid,))
+    return c
+
+
+@app.post("/api/cases/{cid}/notes")
+def add_note(cid: int, body: dict = Body(...)):
+    nid = db.ex("INSERT INTO notes(case_id, ts, kind, ref, body, tags) VALUES(?,?,?,?,?,?)",
+                (cid, time.time(), body.get("kind", "note"), body.get("ref"), body["body"],
+                 json.dumps(body.get("tags", []))))
+    db.audit(cid, "note.add", note=nid)
+    return {"id": nid}
+
+
+@app.post("/api/cases/{cid}/evidence")
+def add_ev(cid: int, body: dict = Body(...)):
+    try:
+        eid, jid = services.add_evidence(cid, body["path"], body.get("label"))
+    except FileNotFoundError as x:
+        raise HTTPException(404, f"파일 없음: {x}")
+    return {"id": eid, "hash_job": jid}
+
+
+# ---------------- evidence / disk ----------------
+@app.get("/api/evidence/{eid}")
+def ev(eid: int):
+    e = _ev(eid)
+    e["custody"] = db.q("SELECT * FROM custody WHERE evidence_id=? ORDER BY ts", (eid,))
+    return e
+
+
+@app.post("/api/evidence/{eid}/verify")
+def verify(eid: int):
+    e = _ev(eid)
+    return {"job": jobs.submit("hash_evidence", {"evidence_id": eid}, e["case_id"])}
+
+
+@app.get("/api/evidence/{eid}/fs")
+def fs(eid: int):
+    e = _ev(eid)
+    if e["kind"] == "pcap":
+        return {"pcap": True}
+    return disk.filesystems(_img(e))
+
+
+@app.get("/api/evidence/{eid}/files")
+def files(eid: int, offset: int = 0, deleted: bool = False):
+    try:
+        return disk.list_files(_img(_ev(eid)), offset, deleted)
+    except OSError as x:
+        raise HTTPException(422, f"파일시스템을 열 수 없음: {x}")
+
+
+@app.get("/api/evidence/{eid}/deleted")
+def deleted(eid: int, offset: int = 0):
+    try:
+        return disk.deleted_with_recoverability(_img(_ev(eid)), offset)
+    except OSError as x:
+        raise HTTPException(422, f"파일시스템을 열 수 없음: {x}")
+
+
+@app.get("/api/evidence/{eid}/hex")
+def hexview(eid: int, offset: int = 0, length: int = 512, template: str | None = None):
+    img = _img(_ev(eid))
+    size = img.get_size()
+    length = max(16, min(length, 64 * 1024))
+    offset = max(0, min(offset, max(0, size - 1)))
+    data = img.read(offset, min(length, size - offset))
+    tpl = template or templates.guess(data[:512]) if offset % 512 == 0 else template
+    if tpl == "fat_dirent":
+        fields = [f for i in range(0, len(data), 32) for f in templates.apply("fat_dirent", data[i:i + 32], offset + i)]
+    else:
+        fields = templates.apply(tpl, data, offset) if tpl in templates.T else []
+    return {"offset": offset, "size": size, "hex": data.hex(), "template": tpl, "fields": fields,
+            "templates": list(templates.T)}
+
+
+@app.get("/api/evidence/{eid}/search_bytes")
+def search_bytes(eid: int, q: str, hex: bool = False, start: int = 0, limit: int = 50):
+    img = _img(_ev(eid))
+    needle = bytes.fromhex(q) if hex else q.encode()
+    size, hits, off, chunk = img.get_size(), [], start, 8 << 20
+    while off < size and len(hits) < limit:  # shortcut: synchronous scan; move to a job for >1 GB images
+        buf = img.read(off, min(chunk + len(needle), size - off))
+        i = buf.find(needle)
+        while i != -1 and len(hits) < limit:
+            hits.append(off + i)
+            i = buf.find(needle, i + 1)
+        off += chunk
+    return {"hits": hits}
+
+
+@app.get("/api/evidence/{eid}/content")
+def content_(eid: int, offset: int, inode: int):
+    """Preview a file's bytes (max 20 MiB) e.g. for the media gallery."""
+    data = disk.read_file(_img(_ev(eid)), offset, inode, max_bytes=20 << 20)
+    return Response(data, media_type="application/octet-stream")
+
+
+@app.get("/api/evidence/{eid}/triage")
+def triage(eid: int):
+    """Recovery decision support: what to do first, and why."""
+    e = _ev(eid)
+    steps, facts = [], []
+    if e["kind"] == "pcap":
+        return {"facts": ["네트워크 캡처"], "steps": [{"do": "network", "why": "PCAP은 네트워크 포렌식에서 분석"}]}
+    if e["is_device"]:
+        steps.append({"do": "image", "why": "실제 디바이스: 분석 전에 이미지를 먼저 만들어 원본 접근을 최소화한다"})
+        if not engines.detect("smartctl")["available"]:
+            facts.append("SMART 확인 불가(smartmontools 미설치) — 디스크 상태를 모르면 이미징을 먼저 하는 것이 안전")
+    info = disk.filesystems(_img(e))
+    if not info["volume"]["partitions"] and not any(f["fs"] for f in info["filesystems"]):
+        steps.append({"do": "partition_scan", "why": "파티션 테이블과 파일시스템을 찾지 못함 → 손실 파티션 탐색"})
+    for f in info["filesystems"]:
+        if f["encryption"]:
+            facts.append(f"오프셋 {f['offset']}: {f['encryption']} 암호화 볼륨 — 키 없이는 내용 복구 불가")
+        if f["fs"]:
+            facts.append(f"오프셋 {f['offset']}: {f['fs']} 파일시스템")
+            steps.append({"do": "deleted", "offset": f["offset"], "why": "파일시스템이 살아 있으므로 메타데이터 복구가 "
+                          "이름·경로·시간을 보존한다 — 먼저 시도"})
+    steps.append({"do": "carve", "why": "메타데이터로 찾지 못한 파일은 시그니처 카빙으로 보완"})
+    facts.append("SSD라면 TRIM으로 삭제 블록이 이미 0일 수 있음(이미지 파일은 판별 불가)")
+    return {"facts": facts, "steps": steps, "fs": info}
+
+
+@app.get("/api/evidence/{eid}/network")
+def net(eid: int):
+    e = _ev(eid)
+    try:
+        return network.analyze(e["path"])
+    except RuntimeError as x:
+        raise HTTPException(422, str(x))
+
+
+# ---------------- jobs ----------------
+@app.post("/api/jobs")
+def submit(body: dict = Body(...)):
+    try:
+        return {"id": jobs.submit(body["kind"], body.get("params", {}), body.get("case_id"))}
+    except ValueError as x:
+        raise HTTPException(400, str(x))
+
+
+@app.get("/api/jobs")
+def list_jobs(limit: int = 50):
+    return [jobs.get(j["id"]) for j in db.q("SELECT id FROM jobs ORDER BY id DESC LIMIT ?", (limit,))]
+
+
+@app.get("/api/jobs/{jid}")
+def job(jid: int):
+    j = jobs.get(jid)
+    if not j:
+        raise HTTPException(404)
+    return j
+
+
+@app.post("/api/jobs/{jid}/cancel")
+def cancel(jid: int):
+    jobs.cancel(jid)
+    return {"ok": True}
+
+
+@app.post("/api/jobs/{jid}/resume")
+def resume(jid: int):
+    return {"id": jobs.resume(jid)}
+
+
+@app.get("/api/files")
+def serve_output(path: str):
+    """Serve a recovery output for preview. Only files under the DFC data dir."""
+    p = Path(path).resolve()
+    if config.DATA_DIR not in p.parents or not p.is_file():
+        raise HTTPException(403)
+    return FileResponse(p)
+
+
+# ---------------- timeline / search ----------------
+@jobs.kind("timeline")
+def _timeline(params, ctx):
+    e = services.evidence(params["evidence_id"])
+    db.ex("DELETE FROM events WHERE evidence_id=? AND source IN ('fs','network')", (e["id"],))
+    n = 0
+    rows = []
+    if e["kind"] == "pcap":
+        r = network.analyze(e["path"])
+        for d in r["dns"]:
+            rows.append((float(d["frame.time_epoch"]), "network", "dns.query", f"{d['ip.src']} → {d['dns.qry.name']}"))
+        for h in r["http"]:
+            rows.append((float(h["frame.time_epoch"]), "network", "http.request",
+                         f"{h['ip.src']} {h['http.request.method']} {h['http.host']}{h['http.request.uri']}"))
+    else:
+        img = disk.open_image(e["path"])
+        for f in disk.filesystems(img)["filesystems"]:
+            if not f["fs"]:
+                continue
+            for x in disk.list_files(img, f["offset"]):
+                for k, label in (("mtime", "M"), ("atime", "A"), ("ctime", "C"), ("crtime", "B")):
+                    if x.get(k):
+                        rows.append((x[k], "fs", f"file.{label}", f"{'[삭제] ' if x['deleted'] else ''}{x['path']}"))
+    for ts, src, typ, desc in rows:
+        db.conn().execute("INSERT INTO events(case_id, ts, source, type, description, evidence_id) "
+                          "VALUES(?,?,?,?,?,?)", (e["case_id"], ts, src, typ, desc, e["id"]))
+        n += 1
+    db.conn().commit()
+    return {"events": n}, {"engine": "DFC timeline (TSK/TShark)", "version": config.VERSION,
+                           "command": "fs MACB + network metadata", "input_sha256": e["sha256"]}
+
+
+@app.get("/api/cases/{cid}/timeline")
+def timeline(cid: int, q: str = "", start: float = 0, end: float = 1e11, limit: int = 5000):
+    return db.q("SELECT ev.*, e.label evidence_label FROM events ev LEFT JOIN evidence e ON e.id=ev.evidence_id "
+                "WHERE ev.case_id=? AND ev.ts BETWEEN ? AND ? AND ev.description LIKE ? ORDER BY ev.ts LIMIT ?",
+                (cid, start, end, f"%{q}%", limit))
+
+
+@app.get("/api/cases/{cid}/search")
+def search(cid: int, q: str):
+    """Case-wide search: file names in every evidence FS, events, notes, and hashes."""
+    hits = []
+    ql = q.lower()
+    for e in db.q("SELECT * FROM evidence WHERE case_id=?", (cid,)):
+        if ql in (e["sha256"] or "") or ql in (e["md5"] or ""):
+            hits.append({"kind": "evidence", "evidence_id": e["id"], "text": e["label"]})
+        if e["kind"] in ("raw", "e01", "device"):
+            img = disk.open_image(e["path"])
+            for f in disk.filesystems(img)["filesystems"]:
+                if f["fs"]:
+                    hits += [{"kind": "file", "evidence_id": e["id"], "offset": f["offset"], "inode": x["inode"],
+                              "text": x["path"], "deleted": x["deleted"]}
+                             for x in disk.list_files(img, f["offset"]) if ql in x["path"].lower()]
+    hits += [{"kind": "event", "text": r["description"], "ts": r["ts"]}
+             for r in db.q("SELECT * FROM events WHERE case_id=? AND description LIKE ? LIMIT 200", (cid, f"%{q}%"))]
+    hits += [{"kind": "note", "text": r["body"]}
+             for r in db.q("SELECT * FROM notes WHERE case_id=? AND body LIKE ?", (cid, f"%{q}%"))]
+    return hits
+
+
+# ---------------- reports ----------------
+@app.get("/api/cases/{cid}/report.html", response_class=HTMLResponse)
+def report(cid: int):
+    c = case(cid)
+    esc = html.escape
+
+    def prov(p):
+        return esc(json.dumps(p, ensure_ascii=False)) if p else "-"
+    ev_rows = "".join(f"<tr><td>{e['id']}</td><td>{esc(e['label'])}</td><td>{e['kind']}</td><td>{e['size']}</td>"
+                      f"<td class=m>{e['sha256']}</td><td>{'OK' if e['verify_ok'] else 'FAIL/미검증'}</td></tr>"
+                      for e in c["evidence"])
+    job_rows = "".join(f"<tr><td>{j['id']}</td><td>{j['kind']}</td><td>{j['status']}</td>"
+                       f"<td class=m>{prov(j['provenance'])}</td></tr>" for j in c["jobs"])
+    notes = "".join(f"<li>{esc(n['body'])}</li>" for n in c["notes"])
+    sim = "<p class=sim>교육용 시뮬레이션 데이터 사건 / TRAINING CASE (simulated data)</p>" if c["kind"] == "training" else ""
+    return f"""<!doctype html><html lang=ko><meta charset=utf-8><title>DFC Report — {esc(c['name'])}</title>
+<style>body{{font:14px system-ui;max-width:1000px;margin:2em auto;color:#111}}table{{border-collapse:collapse;width:100%}}
+td,th{{border:1px solid #ccc;padding:4px;vertical-align:top}}.m{{font-family:monospace;font-size:11px;word-break:break-all}}
+.sim{{background:#fff3cd;padding:6px}}</style>
+<h1>사건 보고서 / Case Report: {esc(c['name'])}</h1>{sim}
+<p>생성: {time.strftime('%Y-%m-%d %H:%M:%S %Z')} · HackNyang DFC {config.VERSION}</p>
+<h2>1. 증거 / Evidence</h2><table><tr><th>#</th><th>Label</th><th>Kind</th><th>Bytes</th><th>SHA-256</th><th>무결성</th></tr>{ev_rows}</table>
+<h2>2. 분석 작업과 출처 / Jobs & provenance</h2><table><tr><th>#</th><th>Kind</th><th>Status</th><th>Provenance</th></tr>{job_rows}</table>
+<h2>3. 분석가 메모 / Findings</h2><ul>{notes or '<li>-</li>'}</ul>
+<p><small>PDF: 브라우저 인쇄 → PDF로 저장.</small></p></html>"""
+
+
+@app.get("/api/cases/{cid}/export.json")
+def export_json(cid: int):
+    c = case(cid)
+    c["timeline"] = timeline(cid)
+    return Response(json.dumps(c, ensure_ascii=False, indent=1, default=str), media_type="application/json",
+                    headers={"Content-Disposition": f"attachment; filename=dfc-case-{cid}.json"})
+
+
+@app.get("/api/cases/{cid}/timeline.csv", response_class=PlainTextResponse)
+def export_csv(cid: int):
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["ts_utc", "source", "type", "description", "evidence"])
+    for r in timeline(cid):
+        w.writerow([time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(r["ts"])), r["source"], r["type"],
+                    r["description"], r["evidence_label"]])
+    return buf.getvalue()
+
+
+# ---------------- education ----------------
+@app.get("/api/edu/content")
+def edu_content(kind: str | None = None):
+    items = edu.by_kind(kind) if kind else list(edu.content().values())
+    return [{k: v for k, v in it.items() if k not in ("grading",)} for it in items]
+
+
+@app.get("/api/edu/item/{item_id}")
+def edu_item(item_id: str):
+    if item_id not in edu.content():
+        raise HTTPException(404)
+    it = {k: v for k, v in edu.content()[item_id].items() if k != "grading"}
+    if it["kind"] == "scenarios":
+        it["questions"] = [{k: v for k, v in q.items() if k not in ("accept", "explain")} for q in it["questions"]]
+    if it["kind"] == "assessment":
+        it = {k: v for k, v in it.items() if k not in ("answer", "rubric", "explain")}
+    return {**it, "related": edu.related(item_id)}
+
+
+@app.post("/api/edu/practice/{tid}/start")
+def practice_start(tid: str):
+    t = edu.content()[tid]
+    cid = services.create_case(f"[실습] {t['title']['ko']}", t["background"], kind="training")
+    eid, _ = services.add_evidence(cid, services.lab_image(t["lab"]), label=t["lab"])
+    return {"case_id": cid, "evidence_id": eid}
+
+
+@app.post("/api/edu/practice/{tid}/grade")
+def practice_grade(tid: str, body: dict = Body(...)):
+    return edu.grade_practice(tid, body)
+
+
+@app.post("/api/edu/scenario/{sid}/start")
+def scenario_start(sid: str):
+    cid, evs = services.start_scenario(sid)
+    return {"case_id": cid, "evidence": evs}
+
+
+@app.post("/api/edu/scenario/{sid}/grade")
+def scenario_grade(sid: str, body: dict = Body(...)):
+    return edu.grade_investigation(sid, body["answers"])
+
+
+@app.get("/api/edu/assessment")
+def assessment_items():
+    return [{k: v for k, v in q.items() if k not in ("answer", "rubric", "explain")} for q in edu.by_kind("assessment")]
+
+
+@app.post("/api/edu/assessment/grade")
+def assessment_grade(body: dict = Body(...)):
+    return edu.grade_assessment(body["answers"])
+
+
+@app.get("/api/edu/progress")
+def progress():
+    return edu.progress_summary()
+
+
+@app.get("/api/labs")
+def labs():
+    from . import labfactory
+    return [{"id": r["id"], "title": r.get("title"), "seed": r["seed"]} for r in labfactory.list_recipes()]
+
+
+# ---------------- static UI ----------------
+_dist = config.ROOT / "frontend" / "dist"
+if _dist.exists():
+    app.mount("/assets", StaticFiles(directory=_dist / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        f = (_dist / path).resolve()
+        if path and _dist in f.parents and f.is_file():
+            return FileResponse(f)
+        return FileResponse(_dist / "index.html")

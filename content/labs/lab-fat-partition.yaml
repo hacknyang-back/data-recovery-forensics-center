@@ -1,0 +1,10 @@
+id: lab-fat-partition
+title: {ko: "중급: 사라진 파티션", en: "Intermediate: the vanished partition"}
+seed: 4004
+size_mb: 16
+ops:
+  - {op: mkdir, path: PROJECT}
+  - {op: add, path: PROJECT/PLAN.PDF, gen: pdf, size: 7000}
+  - {op: add, path: PROJECT/MAP.PNG, gen: png, size: 9000}
+  - {op: add, path: README.TXT, gen: text, size: 1500}
+  - {op: wipe_partition_entry}

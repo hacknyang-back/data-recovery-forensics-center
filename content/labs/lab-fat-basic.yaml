@@ -1,0 +1,12 @@
+id: lab-fat-basic
+title: {ko: "기초: 방금 지운 파일", en: "Basics: freshly deleted files"}
+seed: 1001
+size_mb: 16
+ops:
+  - {op: mkdir, path: DOCS}
+  - {op: add, path: DOCS/REPORT.PDF, gen: pdf, size: 5000}
+  - {op: add, path: DOCS/BUDGET.TXT, gen: text, size: 3000}
+  - {op: add, path: PHOTO1.JPG, gen: jpeg, size: 40000}
+  - {op: add, path: LOGO.PNG, gen: png, size: 12000}
+  - {op: delete, path: PHOTO1.JPG}
+  - {op: delete, path: DOCS/BUDGET.TXT}
