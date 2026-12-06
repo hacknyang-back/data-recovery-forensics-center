@@ -1,0 +1,15 @@
+id: lab-ext4-basic
+fs: ext4
+title: {ko: "ext4: 메타데이터가 지워지는 삭제", en: "ext4: deletion wipes the extents"}
+seed: 6003
+size_mb: 24
+label: dfcext4
+ops:
+  - {op: mkdir, path: home}
+  - {op: mkdir, path: home/alice}
+  - {op: add, path: home/alice/design.pdf, gen: pdf, size: 9000}
+  - {op: add, path: home/alice/photo.jpg, gen: jpeg, size: 40000}
+  - {op: add, path: home/alice/todo.txt, gen: text, size: 1500}
+  - {op: add, path: home/alice/chart.png, gen: png, size: 15000}
+  - {op: delete, path: home/alice/photo.jpg}
+  - {op: delete, path: home/alice/design.pdf}

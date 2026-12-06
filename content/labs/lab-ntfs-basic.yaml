@@ -1,0 +1,16 @@
+id: lab-ntfs-basic
+fs: ntfs
+title: {ko: "NTFS: 삭제와 덮어쓰기", en: "NTFS: deletion and overwrite"}
+seed: 6001
+size_mb: 24
+label: DFCNTFS
+ops:
+  - {op: add, path: BUDGET.PDF, gen: pdf, size: 9000}
+  - {op: add, path: HOLIDAY.JPG, gen: jpeg, size: 60000}
+  - {op: add, path: NOTES.TXT, gen: text, size: 300}
+  - {op: add, path: DIAGRAM.PNG, gen: png, size: 30000}
+  - {op: add, path: CONTRACT.PDF, gen: pdf, size: 12000}
+  - {op: delete, path: HOLIDAY.JPG}
+  - {op: delete, path: NOTES.TXT}
+  - {op: delete, path: BUDGET.PDF}
+  - {op: add, path: REPORT.TXT, gen: text, size: 7000}

@@ -1,0 +1,16 @@
+id: lab-fat32-lfn
+fs: fat32
+table: gpt
+title: {ko: "FAT32(GPT): 긴 파일 이름과 하위 폴더", en: "FAT32 on GPT: long names and folders"}
+seed: 6002
+size_mb: 40
+label: CAMERA
+ops:
+  - {op: mkdir, path: DCIM}
+  - {op: add, path: DCIM/family picnic 2024.jpg, gen: jpeg, size: 50000}
+  - {op: add, path: DCIM/sunset over the bay.png, gen: png, size: 25000}
+  - {op: add, path: shopping list.txt, gen: text, size: 2000}
+  - {op: add, path: tax return 2024.pdf, gen: pdf, size: 9000}
+  - {op: delete, path: DCIM/family picnic 2024.jpg}
+  - {op: delete, path: tax return 2024.pdf}
+  - {op: add, path: new memo.txt, gen: text, size: 3000}

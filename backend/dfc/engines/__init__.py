@@ -1,8 +1,33 @@
 """Engine adapter registry: detect presence/version/license; missing engines show install guidance, never vanish."""
 import importlib
+import os
 import shutil
 import subprocess
 from functools import lru_cache
+
+from .. import config
+
+# User-level engines unpacked by scripts/fetch-tools.sh (no sudo). Searched before the system PATH.
+TOOLS = config.ROOT / "tools" / "root"
+_LIB = TOOLS / "usr/lib/x86_64-linux-gnu"
+
+
+def tool_env():
+    env = dict(os.environ)
+    if TOOLS.exists():
+        env["PATH"] = f"{TOOLS}/usr/bin:{TOOLS}/usr/sbin:" + env.get("PATH", "")
+        env["LD_LIBRARY_PATH"] = f"{_LIB}:" + env.get("LD_LIBRARY_PATH", "")
+        env["PERL5LIB"] = f"{TOOLS}/usr/share/perl5"
+    return env
+
+
+def which(name):
+    return shutil.which(name, path=tool_env()["PATH"])
+
+
+def run(args, timeout=600, **kw):
+    """Run an external engine with the DFC tool environment; never via a shell."""
+    return subprocess.run(args, capture_output=True, text=kw.pop("text", True), timeout=timeout, env=tool_env(), **kw)
 
 # id: (display, kind, probe, license, install hint, features)
 ENGINES = {
@@ -17,15 +42,20 @@ ENGINES = {
     "pillow": ("Pillow", "py", "PIL", "MIT-CMU (HPND)", "pip install pillow", ["media"]),
     "tshark": ("TShark (Wireshark)", "bin", "tshark", "GPL-2.0+ (subprocess only)", "sudo apt install tshark",
                ["network"]),
-    "photorec": ("PhotoRec", "bin", "photorec", "GPL-2.0+ (subprocess only)", "sudo apt install testdisk", ["carving"]),
-    "testdisk": ("TestDisk", "bin", "testdisk", "GPL-2.0+ (subprocess only)", "sudo apt install testdisk",
-                 ["partition"]),
-    "ddrescue": ("GNU ddrescue", "bin", "ddrescue", "GPL-3.0+ (subprocess only)", "sudo apt install gddrescue",
+    "photorec": ("PhotoRec", "bin", "photorec", "GPL-2.0+ (subprocess only)", "scripts/fetch-tools.sh", ["carving"]),
+    "testdisk": ("TestDisk", "bin", "testdisk", "GPL-2.0+ (subprocess only)", "scripts/fetch-tools.sh", ["partition"]),
+    "ddrescue": ("GNU ddrescue", "bin", "ddrescue", "GPL-3.0+ (subprocess only)", "scripts/fetch-tools.sh",
                  ["imaging"]),
     "smartctl": ("smartmontools", "bin", "smartctl", "GPL-2.0+ (subprocess only)",
-                 "sudo apt install smartmontools", ["smart"]),
+                 "scripts/fetch-tools.sh", ["smart"]),
     "exiftool": ("ExifTool", "bin", "exiftool", "Artistic/GPL (subprocess only)",
-                 "sudo apt install libimage-exiftool-perl", ["metadata"]),
+                 "scripts/fetch-tools.sh", ["metadata"]),
+    "tsk_cli": ("The Sleuth Kit CLI (mmls/fls)", "bin", "fls", "IPL/CPL (subprocess only)", "scripts/fetch-tools.sh",
+                ["crosscheck"]),
+    "foremost": ("foremost", "bin", "foremost", "Public domain", "scripts/fetch-tools.sh", ["carving"]),
+    "mtools": ("GNU mtools", "bin", "mcopy", "GPL-3.0+ (subprocess only)", "scripts/fetch-tools.sh", ["labfactory"]),
+    "ntfsprogs": ("ntfs-3g ntfsprogs", "bin", "ntfscp", "GPL-2.0+ (subprocess only)", "sudo apt install ntfs-3g",
+                  ["labfactory"]),
     "debugfs": ("e2fsprogs debugfs", "bin", "debugfs", "GPL-2.0 (subprocess only)", "sudo apt install e2fsprogs",
                 ["labfactory"]),
     "plaso": ("Plaso (log2timeline)", "bin", "log2timeline.py", "Apache-2.0", "sudo apt install plaso-tools",
@@ -61,12 +91,14 @@ def detect(engine_id):
         except Exception:
             pass
     else:
-        path = shutil.which(probe)
+        path = which(probe)
         if path:
             info["available"], info["path"] = True, path
+            info["local"] = str(path).startswith(str(TOOLS))
+            flag = {"debugfs": "-V", "photorec": "/version", "testdisk": "/version", "fls": "-V", "foremost": "-V",
+                    "exiftool": "-ver", "ntfscp": "-V"}.get(probe, "--version")
             try:
-                out = subprocess.run([path, "--version" if probe != "debugfs" else "-V"], capture_output=True,
-                                     text=True, timeout=10)
+                out = run([path, flag], timeout=10)
                 info["version"] = ((out.stdout or out.stderr).strip().splitlines() or ["?"])[0][:120]
             except Exception:
                 info["version"] = "unknown"

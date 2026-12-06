@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 
 from . import carve, config, db, disk, engines, imaging, jobs, labfactory, safety
+from .engines import adapters
 
 
 # ---------------- cases ----------------
@@ -93,16 +94,22 @@ def _recover(params, ctx):
 def _carve(params, ctx):
     e = evidence(params["evidence_id"])
     out = Path(params.get("out_dir") or case_dir(e["case_id"]) / "carved" / f"job{ctx.id}")
-    res = carve.carve_to_dir(e["path"], out, types=params.get("types"), custom=params.get("custom"),
-                             progress=lambda p: ctx.progress(p, "carving"), should_stop=ctx.should_stop)
+    if params.get("engine") == "photorec":
+        safety.check_output_dir(out, e["path"])
+        ctx.progress(0.05, "PhotoRec running")
+        res, cmd = adapters.photorec_carve(e["path"], out, params.get("types"))
+        prov = engines.provenance("photorec", " ".join(cmd), e["sha256"])
+    else:
+        res = carve.carve_to_dir(e["path"], out, types=params.get("types"), custom=params.get("custom"),
+                                 progress=lambda p: ctx.progress(p, "carving"), should_stop=ctx.should_stop)
+        prov = {"engine": "DFC carver", "version": config.VERSION,
+                "command": f"carve types={params.get('types') or 'all'}", "input_sha256": e["sha256"]}
     stats = {}
     for r in res:
         stats.setdefault(r["type"], {"count": 0, "valid": 0})
         stats[r["type"]]["count"] += 1
         stats[r["type"]]["valid"] += bool(r["valid"]["ok"])
-    return {"files": res, "stats": stats, "out_dir": str(out)}, {
-        "engine": "DFC carver", "version": config.VERSION, "command": f"carve types={params.get('types') or 'all'}",
-        "input_sha256": e["sha256"]}
+    return {"files": res, "stats": stats, "out_dir": str(out)}, prov
 
 
 @jobs.kind("image")
@@ -110,6 +117,13 @@ def _image(params, ctx):
     e = evidence(params["evidence_id"])
     dest = Path(params.get("dest") or case_dir(e["case_id"]) / "images" / f"ev{e['id']}.dd")
     dest.parent.mkdir(parents=True, exist_ok=True)
+    if params.get("engine") == "ddrescue" and not params.get("simulate_lab"):
+        ctx.progress(0.05, "GNU ddrescue running")
+        rmap, cmds, mapf = adapters.ddrescue_image(e["path"], dest)
+        h = disk.hash_file(dest)
+        st = {"size": os.path.getsize(dest), "map": rmap}
+        return {"status": "done", "sha256": h["sha256"], "map_file": mapf, **imaging.summary(st)}, \
+            engines.provenance("ddrescue", " && ".join(" ".join(c) for c in cmds), e["sha256"])
     reader = imaging.FileReader(e["path"])
     if params.get("simulate_lab"):  # lab images may carry simulated bad sectors from their manifest
         m = json.loads(Path(e["path"]).with_suffix("").with_suffix(".manifest.json").read_text()) \
@@ -133,8 +147,20 @@ def _pscan(params, ctx):
             c["opens"] = True
         except OSError:
             c["opens"] = False
-    return {"candidates": found}, {"engine": "DFC partition scanner", "version": config.VERSION,
-                                   "command": "boot-sector/superblock scan per sector", "input_sha256": e["sha256"]}
+    cross, cmd = None, None
+    if engines.detect("testdisk")["available"]:  # independent second opinion from TestDisk (analyze only, no write)
+        ctx.progress(0.5, "TestDisk cross-check")
+        try:
+            cross, cmd, _ = adapters.testdisk_analyze(e["path"])
+            for c in found:
+                c["testdisk_agrees"] = any(t["start_lba"] == c["start_lba"] and t["sectors"] == c["sectors"]
+                                           for t in cross)
+        except Exception as x:  # cross-check failure must not hide our own result
+            cross = [{"error": str(x)}]
+    return {"candidates": found, "testdisk": cross}, {
+        "engine": "DFC partition scanner" + (" + TestDisk" if cmd else ""), "version": config.VERSION,
+        "command": "boot-sector/superblock scan per sector" + (f"; {' '.join(cmd)}" if cmd else ""),
+        "input_sha256": e["sha256"]}
 
 
 @jobs.kind("build_lab")

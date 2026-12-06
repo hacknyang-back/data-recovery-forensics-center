@@ -1,0 +1,126 @@
+"""Adapters for external engines (separate processes only). Each returns structured data plus the exact command."""
+import hashlib
+import json
+import re
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from . import detect, require, run
+
+_PHOTOREC_TYPES = {"jpg": "jpg", "png": "png", "gif": "gif", "pdf": "pdf", "zip": "zip", "doc": "doc", "mp4": "mov",
+                   "mov": "mov", "txt": "txt", "exe": "exe", "sqlite": "sqlite"}
+
+
+def photorec_carve(src, out_dir, types=None, timeout=3600):
+    """PhotoRec batch mode over a whole image; results come from its DFXML report."""
+    exe = require("photorec")["path"]
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    opts = "partition_none,fileopt,everything," + (
+        "disable," + ",".join(f"{_PHOTOREC_TYPES[t]},enable" for t in types if t in _PHOTOREC_TYPES) + ","
+        if types else "enable,") + "search"
+    cmd = [exe, "/log", "/d", str(out_dir / "recup"), "/cmd", str(src), opts]
+    r = run(cmd, timeout=timeout, cwd=out_dir)
+    rep = next(out_dir.glob("recup*/report.xml"), None)
+    if not rep:
+        raise RuntimeError(f"PhotoRec produced no report: {r.stderr[-300:]}")
+    if rep.stat().st_size > 256 << 20:  # report is PhotoRec's own output, but bound it anyway
+        raise RuntimeError("PhotoRec report too large")
+    ns = {"d": "http://www.forensicswiki.org/wiki/Category:Digital_Forensics_XML"}
+    files = []
+    for fo in ET.parse(rep).getroot().iter():
+        if not fo.tag.endswith("fileobject"):
+            continue
+        name = fo.find("d:filename", ns).text if fo.find("d:filename", ns) is not None else fo.findtext("filename")
+        size = int(fo.findtext("d:filesize", namespaces=ns) or fo.findtext("filesize") or 0)
+        runs = [(int(b.get("img_offset")), int(b.get("len"))) for b in fo.iter() if b.tag.endswith("byte_run")]
+        p = rep.parent / name
+        data = p.read_bytes() if p.exists() else b""
+        from .. import disk
+        files.append({"offset": runs[0][0] if runs else None, "sector": runs[0][0] // 512 if runs else None,
+                      "fragments": len(runs), "type": Path(name).suffix.lstrip("."), "size": size,
+                      "sha256": hashlib.sha256(data).hexdigest(), "out": str(p),
+                      "valid": disk.validate_bytes(name, data)})
+    if types:  # PhotoRec's batch fileopt is not always honoured: filter to what was asked for
+        files = [f for f in files if f["type"] in types or (f["type"] == "mov" and "mp4" in types)]
+    return files, cmd
+
+
+_TD_LINE = re.compile(r"^\s*([*PLDE] )?\s*(\S.*?)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)(?:\s+\[(.*)\])?\s*$")
+
+
+def testdisk_analyze(src, timeout=1800):
+    """TestDisk partition search (read-only: analyze without write). Parses the log's search_part results."""
+    exe = require("testdisk")["path"]
+    with tempfile.TemporaryDirectory() as td:
+        cmd = [exe, "/log", "/cmd", str(Path(src).resolve()), "analyze"]
+        run(cmd, timeout=timeout, cwd=td)
+        log = (Path(td) / "testdisk.log").read_text(errors="replace")
+    geo = re.search(r"CHS (\d+) (\d+) (\d+), sector size=(\d+)", log)
+    heads, spt = int(geo.group(2)), int(geo.group(3))
+    found, in_search = [], False
+    for ln in log.splitlines():
+        if ln.startswith("search_part()"):
+            in_search = True
+            continue
+        if ln.startswith("interface_write()"):
+            break
+        m = _TD_LINE.match(ln) if in_search else None
+        if m:
+            c, h, s = int(m.group(3)), int(m.group(4)), int(m.group(5))
+            found.append({"fs": m.group(2).strip(), "start_lba": (c * heads + h) * spt + (s - 1),
+                          "sectors": int(m.group(9)), "label": m.group(10), "engine": "TestDisk"})
+    return found, cmd, log
+
+
+def ddrescue_image(src, dest, timeout=86400):
+    """Two-pass GNU ddrescue: -n (no scraping) then -r1 retries, sharing one mapfile (resumable)."""
+    exe = require("ddrescue")["path"]
+    mapf = Path(str(dest) + ".ddrescue.map")
+    direct = ["-d"] if Path(src).is_block_device() else []  # O_DIRECT only makes sense on devices
+    cmds = [[exe, *direct, "-n", "-b", "512", str(src), str(dest), str(mapf)],
+            [exe, *direct, "-r1", "-b", "512", str(src), str(dest), str(mapf)]]
+    for c in cmds:
+        r = run(c, timeout=timeout)
+        if r.returncode not in (0,):
+            raise RuntimeError(r.stderr[-400:])
+    return parse_ddrescue_map(mapf.read_text()), cmds, str(mapf)
+
+
+def parse_ddrescue_map(text):
+    """ddrescue mapfile -> [[start, end, status]] with DFC status letters (+ ok, B bad, ? untried, - failed)."""
+    rows = []
+    lines = [l for l in text.splitlines() if l.strip() and not l.startswith("#")]
+    for l in lines[1:]:  # first data line is the current position/status
+        pos, size, st = l.split()[:3]
+        a, n = int(pos, 0), int(size, 0)
+        rows.append([a, a + n, {"+": "+", "-": "B", "?": "?", "*": "-", "/": "-"}.get(st, "?")])
+    return rows
+
+
+def smart(device):
+    """SMART health for a real device (read-only query). Images have no SMART."""
+    exe = require("smartctl")["path"]
+    cmd = [exe, "-a", "-j", str(device)]
+    r = run(cmd, timeout=60)
+    try:
+        j = json.loads(r.stdout)
+    except json.JSONDecodeError:
+        return {"error": r.stderr or r.stdout}, cmd
+    attrs = {a["name"]: a["raw"]["value"] for a in j.get("ata_smart_attributes", {}).get("table", [])}
+    return {"passed": j.get("smart_status", {}).get("passed"), "model": j.get("model_name"),
+            "reallocated": attrs.get("Reallocated_Sector_Ct"), "pending": attrs.get("Current_Pending_Sector"),
+            "uncorrectable": attrs.get("Offline_Uncorrectable"), "power_on_hours": j.get("power_on_time", {}).get("hours"),
+            "messages": [m.get("string") for m in j.get("smartctl", {}).get("messages", [])]}, cmd
+
+
+def exiftool(path):
+    if not detect("exiftool")["available"]:
+        return None, None
+    cmd = [detect("exiftool")["path"], "-j", "-n", "-G1", str(path)]
+    r = run(cmd, timeout=60)
+    try:
+        return json.loads(r.stdout)[0], cmd
+    except (json.JSONDecodeError, IndexError):
+        return None, cmd

@@ -124,6 +124,44 @@ def _runs(f):
     return runs
 
 
+class _Joined:
+    """A deleted directory entry joined with the (still free) metadata record it points to."""
+
+    def __init__(self, name_f, meta_f):
+        self.info = type("I", (), {"name": name_f.info.name, "meta": meta_f.info.meta})()
+        self._m = meta_f
+
+    def __iter__(self):
+        return iter(self._m)
+
+    def read_random(self, *a):
+        return self._m.read_random(*a)
+
+    def as_directory(self):
+        return self._m.as_directory()
+
+
+def _resolve_deleted(fs, f):
+    addr = f.info.name.meta_addr
+    if not addr:
+        return f
+    try:
+        m = fs.open_meta(inode=addr)
+    except OSError:
+        return f
+    if m.info.meta and not m.info.meta.flags & pytsk3.TSK_FS_META_FLAG_ALLOC:
+        return _Joined(f, m)
+    return f  # record reused by a live file: the old file's metadata is gone
+
+
+def _resident(f):
+    """True if the file's data is stored inside its metadata record (NTFS resident $DATA)."""
+    for attr in f:
+        if attr.info.type in (pytsk3.TSK_FS_ATTR_TYPE_DEFAULT, pytsk3.TSK_FS_ATTR_TYPE_NTFS_DATA):
+            return not attr.info.flags & pytsk3.TSK_FS_ATTR_NONRES and attr.info.size > 0
+    return False
+
+
 def walk(fs, limit=200_000):
     """Yield (path, File, name_flags) for every entry incl. deleted, guarding loops/huge trees."""
     seen = set()
@@ -133,9 +171,13 @@ def walk(fs, limit=200_000):
         base, d = stack.pop()
         for f in d:
             name = f.info.name.name.decode(errors="replace")
-            if name in (".", "..") or not f.info.meta:
-                if name not in (".", "..") and f.info.name.flags & pytsk3.TSK_FS_NAME_FLAG_UNALLOC:
-                    yield f"{base}/{name}", f  # deleted name whose metadata is gone
+            if name in (".", ".."):
+                continue
+            if not f.info.meta and f.info.name.flags & pytsk3.TSK_FS_NAME_FLAG_UNALLOC:
+                f = _resolve_deleted(fs, f)  # NTFS bumps the record's sequence on delete; follow the address
+            if not f.info.meta:
+                if f.info.name.flags & pytsk3.TSK_FS_NAME_FLAG_UNALLOC:
+                    yield f"{base}/{name}", f  # deleted name whose metadata is gone or reused
                 continue
             path = f"{base}/{name}"
             yield path, f
@@ -205,7 +247,14 @@ def deleted_with_recoverability(img, offset):
                            "FAT chain lost, contiguity assumed")
         blocks = blocks[:need] if need else blocks
         taken = [b for b in blocks if b in owner]
-        if not blocks:
+        if not blocks and e["size"] and f.info.meta and _resident(f):
+            grade = "A"
+            reasons.append("데이터가 MFT 레코드 안(resident)에 있음 — 레코드가 재사용되기 전까지 복구 가능 / resident data")
+            v = validate_bytes(e["name"], read_file(img, offset, e["inode"]))
+            if v["ok"] is False:
+                grade = "B"
+                reasons.append(f"구조 검증 실패({v['why']})")
+        elif not blocks:
             grade, reasons = "D", ["메타데이터에 데이터 위치 정보가 없음(블록 포인터 소거) → 카빙 필요 / no data runs left"]
         else:
             ratio = len(taken) / len(blocks)

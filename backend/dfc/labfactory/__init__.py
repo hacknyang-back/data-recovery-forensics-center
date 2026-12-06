@@ -69,6 +69,14 @@ def load_recipe(recipe_id):
 
 def build(recipe, out_dir=None):
     """Build image + manifest. Returns (image_path, manifest). Same recipe+seed => same bytes."""
+    if recipe.get("fs", "fat16") != "fat16":
+        from . import multifs
+        out_dir = Path(out_dir or config.DATA_DIR / "labs")
+        path, manifest = multifs.build(recipe, GENERATORS, out_dir)
+        manifest.update(id=recipe["id"], seed=recipe["seed"], image_size=path.stat().st_size,
+                        image_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+        (out_dir / f"{recipe['id']}.manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
+        return path, manifest
     rng = random.Random(recipe["seed"])
     fs = Fat16Image(size_mb=recipe.get("size_mb", 16), volid=rng.getrandbits(32), label=recipe.get("label", "DFCLAB"))
     ts = BASE_TS + recipe["seed"] % 86400
