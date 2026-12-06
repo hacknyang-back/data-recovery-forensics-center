@@ -116,6 +116,25 @@ def fs(eid: int):
     return disk.filesystems(_img(e))
 
 
+@app.get("/api/evidence/{eid}/blockmap")
+def blockmap(eid: int, offset: int = 0, cells: int = 1024):
+    """Cached per evidence hash (evidence never changes; the hash is verified)."""
+    e = _ev(eid)
+    cells = max(16, min(cells, 8192))
+    key = f"{e.get('sha256') or e['id']}-{offset}-{cells}"
+    cache = config.DATA_DIR / "cache" / f"blockmap-{key}.json"
+    if cache.exists():
+        return json.loads(cache.read_text())
+    try:
+        m = disk.block_map(_img(e), offset, cells, image_path=e["path"] if e["kind"] == "raw" else None)
+    except OSError as x:
+        raise HTTPException(422, f"파일시스템을 열 수 없음: {x}")
+    if e.get("sha256"):
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(m))
+    return m
+
+
 @app.get("/api/evidence/{eid}/files")
 def files(eid: int, offset: int = 0, deleted: bool = False):
     try:

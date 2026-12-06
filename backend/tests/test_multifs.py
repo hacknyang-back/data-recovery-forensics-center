@@ -110,3 +110,16 @@ def test_screen_equals_engine_equals_icat(rid, tmp_path):
         assert mine == theirs, d["path"]
         checked += 1
     assert checked >= 1
+
+
+def test_blockmap_matches_grades(tmp_path):
+    """Disk Lens counts come from the same engine output as the Deleted list (no second classifier)."""
+    img_path, man = labfactory.build(labfactory.load_recipe("lab-fat32-lfn"), tmp_path)
+    img = disk.open_image(img_path)
+    m = disk.block_map(img, 2048 * 512, 128, img_path)
+    tot = {c: sum(cell[i] for cell in m["cells"]) for i, c in enumerate(m["classes"])}
+    assert sum(tot.values()) - tot["overwritten"] == m["block_count"]  # every block counted once
+    want_a = sum(ln for d in m["deleted"] if d["grade"] == "A" for _, ln in d["runs"])
+    assert tot["A"] == want_a > 0
+    if engines.detect("tsk_cli")["available"]:
+        assert m["source"].startswith("TSK blkls") and tot["meta"] > 0

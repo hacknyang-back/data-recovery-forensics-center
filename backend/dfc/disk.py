@@ -294,7 +294,7 @@ def deleted_with_recoverability(img, offset):
                     reasons.append(f"복구 예상 내용 구조 검증 실패({v['why']}) → 조각났거나 일부 손상 / "
                                    "predicted content fails structure check (likely fragmented)")
         e.update(grade=grade, reasons=reasons, blocks=len(blocks), reallocated=len(taken),
-                 first_block=blocks[0] if blocks else None)
+                 first_block=blocks[0] if blocks else None, runs=_compact(blocks))
         out.append(e)
     return out
 
@@ -388,3 +388,78 @@ def mbr_with_partition(img, start_lba, sectors, ptype=0x0E, slot=0):
         mbr[510:512] = b"\x55\xaa"
     struct.pack_into("<B3sB3sII", mbr, 446 + 16 * slot, 0, b"\xfe\xff\xff", ptype, b"\xfe\xff\xff", start_lba, sectors)
     return bytes(mbr)
+
+
+def _compact(blocks):
+    """[3,4,5,9] -> [[3,3],[9,1]] (start, length) — the block list as the disk map draws it."""
+    out = []
+    for b in blocks:
+        if out and out[-1][0] + out[-1][1] == b:
+            out[-1][1] += 1
+        else:
+            out.append([b, 1])
+    return out
+
+
+# cell classes, in drawing order (index into each cell's count vector)
+MAP_CLASSES = ["meta", "file", "free", "A", "B", "C", "D", "overwritten"]
+
+
+def block_map(img, offset, cells=1024, image_path=None):
+    """Allocation map of one file system, bucketed into `cells` for drawing.
+    Allocation truth comes from TSK `blkls -l -e` when available; data runs of live files mark user data, the rest of
+    the allocated blocks is file-system metadata; deleted files are placed with their recoverability grade.
+    Every deleted file keeps its exact runs so the UI can highlight it."""
+    from . import engines
+    fs = pytsk3.FS_Info(img, offset=offset)
+    bc, bs = int(fs.info.block_count), int(fs.info.block_size)
+    first = int(fs.info.first_block)
+    cells = max(1, min(cells, bc))
+    per = -(-bc // cells)
+    cls = bytearray(bc)  # 0 unknown/meta, 1 file, 2 free
+    source = "file runs only (TSK CLI missing: metadata vs free not distinguished)"
+    fls = engines.which("blkls")
+    if fls and image_path:
+        sector_off = offset // 512
+        r = engines.run([str(fls), "-l", "-e", "-o", str(sector_off), str(image_path)], timeout=3600)
+        if r.returncode == 0:
+            for line in r.stdout.splitlines():
+                a, _, st = line.partition("|")
+                if st[:1] == "f" and a.isdigit():
+                    b = int(a) - first
+                    if 0 <= b < bc:
+                        cls[b] = 2
+            source = "TSK blkls -l -e (block allocation) + pytsk3 data runs"
+    live = []
+    for path, f in walk(fs):
+        m = f.info.meta
+        if not m or m.type != pytsk3.TSK_FS_META_TYPE_REG or f.info.name.flags & pytsk3.TSK_FS_NAME_FLAG_UNALLOC:
+            continue
+        if not m.flags & pytsk3.TSK_FS_META_FLAG_ALLOC:
+            continue
+        runs = _runs(f) if m.size else []
+        for a, ln in runs:
+            for b in range(max(a - first, 0), min(a - first + ln, bc)):
+                cls[b] = 1
+        if runs and len(live) < 5000:
+            live.append({"path": path, "inode": int(m.addr), "size": int(m.size), "runs": [[a, ln] for a, ln in runs],
+                         "system": path.rsplit("/", 1)[-1].startswith("$")})
+    counts = [[0] * len(MAP_CLASSES) for _ in range(cells)]
+    for b in range(bc):
+        counts[b // per][{0: 0, 1: 1, 2: 2}[cls[b]]] += 1
+    deleted = deleted_with_recoverability(img, offset)
+    gi = {g: MAP_CLASSES.index(g) for g in "ABCD"}
+    for d in deleted:
+        for a, ln in d.get("runs", []):
+            for b in range(max(a - first, 0), min(a - first + ln, bc)):
+                c = b // per
+                if cls[b] == 2:  # still free: the old content is (probably) there
+                    counts[c][2] -= 1
+                    counts[c][gi[d["grade"]]] += 1
+                else:  # now owned by something else
+                    counts[c][MAP_CLASSES.index("overwritten")] += 1
+    return {"fs": FS_NAMES.get(int(fs.info.ftype), "?"), "offset": offset, "block_size": bs, "block_count": bc,
+            "first_block": first, "blocks_per_cell": per, "classes": MAP_CLASSES, "cells": counts,
+            "files": live, "deleted": [{k: d[k] for k in ("path", "inode", "size", "grade", "runs", "reasons",
+                                                         "deleted", "reallocated", "mtime")} for d in deleted],
+            "source": source}
