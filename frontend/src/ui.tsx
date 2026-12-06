@@ -126,7 +126,7 @@ export function Split({ id, init, min = 220, children, style }: { id: string; in
     return () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); };
   }, [drag]);
   useEffect(() => { if (drag === null) localStorage.setItem("dfc.split." + id, JSON.stringify(w)); }, [drag, w]);
-  const cols = children.map((_, i) => (i < w.length ? `minmax(0, min(${w[i]}px, ${Math.floor(70 / w.length)}%)) 10px` : "minmax(240px, 1fr)")).join(" ");
+  const cols = children.map((_, i) => (i < w.length ? `minmax(0, min(${w[i]}px, ${Math.floor(70 / w.length)}%)) 10px` : "minmax(0, 1fr)")).join(" ");
   return <div className="split3" style={{ gridTemplateColumns: cols, ...style }}>
     {children.map((c, i) => <Frag key={i}><div className="pane">{c}</div>
       {i < w.length && <div className={`splitter ${drag === i ? "drag" : ""}`} role="separator" aria-orientation="vertical" tabIndex={0}

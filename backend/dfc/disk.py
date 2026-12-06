@@ -338,6 +338,7 @@ def recover(img, offset, inodes, out_dir, source_path):
         data = read_file(img, offset, ino)
         rel = names.get(ino, f"inode_{ino}").lstrip("/").replace("/", "__")
         dst = safety.safe_join(out_dir, f"{ino}_{rel}")
+        safety.check_output_file(dst, source_path)
         dst.write_bytes(data)
         results.append({"inode": ino, "path": names.get(ino), "out": str(dst), "size": len(data),
                         "sha256": hashlib.sha256(data).hexdigest(), "valid": validate_bytes(rel, data)})

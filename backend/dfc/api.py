@@ -6,8 +6,9 @@ import json
 import time
 from pathlib import Path
 
-from fastapi import Body, FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
+from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from . import config, db, disk, edu, engines, jobs, network, safety, services, templates
@@ -25,9 +26,23 @@ async def _lifespan(_app):
 app = FastAPI(title="HackNyang DFC", version=config.VERSION, lifespan=_lifespan)
 
 
+@app.middleware("http")
+async def check_browser_origin(request: Request, call_next):
+    # The dev UI forwards requests through Vite on the same host, on port 5760.
+    origin = request.headers.get("origin")
+    if origin is not None:
+        host = request.headers.get("host", "")
+        allowed = {f"http://{host}", f"http://{host.partition(':')[0]}:5760"}
+        if origin not in allowed:
+            return JSONResponse({"detail": "untrusted browser origin"}, status_code=403)
+    return await call_next(request)
+
+
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", config.HOST])
+
+
 @app.exception_handler(safety.SafetyError)
 async def _safety(_, e):
-    from fastapi.responses import JSONResponse
     return JSONResponse({"detail": str(e), "safety": True}, status_code=403)
 
 
@@ -305,7 +320,11 @@ def serve_output(path: str):
     p = Path(path).resolve()
     if config.DATA_DIR not in p.parents or not p.is_file():
         raise HTTPException(403)
-    return FileResponse(p)
+    return FileResponse(p, headers={
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+    })
 
 
 # ---------------- timeline / search ----------------

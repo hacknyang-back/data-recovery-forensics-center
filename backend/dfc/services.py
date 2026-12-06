@@ -116,8 +116,8 @@ def _carve(params, ctx):
 def _image(params, ctx):
     e = evidence(params["evidence_id"])
     dest = Path(params.get("dest") or case_dir(e["case_id"]) / "images" / f"ev{e['id']}.dd")
+    dest = safety.check_output_file(dest, e["path"])
     dest.parent.mkdir(parents=True, exist_ok=True)
-    safety.check_output_dir(dest.parent, e["path"])  # every engine: never write onto the source device
     if params.get("engine") == "e01" and not params.get("simulate_lab"):
         ctx.progress(0.05, "ewfacquire running (E01, deflate, MD5+SHA-1 embedded)")
         e01, out, cmd = adapters.ewf_acquire(e["path"], dest.with_suffix(""), case_number=str(e["case_id"]),

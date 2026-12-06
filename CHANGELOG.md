@@ -1,6 +1,9 @@
 # Changelog
 
 ## 0.3.0 — 2026-12-06
+- 공개 검수에서 이미징 대상과 맵 파일의 원본 경로·링크 검사를 보강하고, 로컬 HTTP 요청과 복구 파일 미리보기에 브라우저 보호를 추가했습니다.
+- Pillow 13을 적용하고 설치 기준을 Python 3.12로 올렸습니다. Ubuntu 설치 가이드와 합성 실습 데이터로 촬영한 한국어 화면을 추가했습니다.
+- 디스크 탐색기에서 중간 너비의 분할 패널이 가로로 넘치는 문제를 수정했습니다.
 - Brand & design system (docs/DESIGN.md): DFC cat "루페" (HackNyang silhouette, slate tabby, loupe-lens visor with
   moods idle/scan/found/lost/think, amber evidence tag), DFC icon set, Pretendard + JetBrains Mono (bundled),
   amber/slate tokens, dark "lens" panels in both themes, evidence-tape read-only seal, hand-tuned light/dark.

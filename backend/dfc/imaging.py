@@ -48,9 +48,8 @@ def _merge(m):
 
 def image(reader, dest, source_path, block=64 * 1024, progress=None, should_stop=None):
     """Image `reader` to `dest` with map `dest.map.json`. Resumes if the map exists. Returns summary."""
-    dest = Path(dest)
-    safety.check_output_dir(dest.parent, source_path)
-    mpath = dest.with_suffix(dest.suffix + ".map.json")
+    dest = safety.check_output_file(dest, source_path)
+    mpath = safety.check_output_file(dest.with_suffix(dest.suffix + ".map.json"), source_path)
     size = reader.size
     if mpath.exists():
         state = json.loads(mpath.read_text())

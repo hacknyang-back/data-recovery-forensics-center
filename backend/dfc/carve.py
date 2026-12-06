@@ -67,6 +67,7 @@ def carve_to_dir(src_path, out_dir, **kw):
     results = []
     for i, hit in enumerate(carve(img.read, img.get_size(), **kw)):
         dst = safety.safe_join(out, f"{i:05d}_{hit['offset']:#x}.{hit['type']}")
+        safety.check_output_file(dst, src_path)
         dst.write_bytes(hit.pop("data"))
         hit["out"] = str(dst)
         results.append(hit)

@@ -1,7 +1,7 @@
 fastapi==0.162.5
 httpx==0.29.0
 libewf-python==20260924
-pillow==12.3.0
+pillow==13.0.0
 pytest==9.2.0
 python-evtx==0.8.1
 pytsk3==20260715

@@ -92,7 +92,7 @@ def test_screen_equals_engine_equals_icat(rid, tmp_path):
     if not engines.detect("tsk_cli")["available"]:
         pytest.skip("TSK CLI not available")
     img_path, man = labfactory.build(labfactory.load_recipe(rid), tmp_path)
-    c = TestClient(api.app)
+    c = TestClient(api.app, base_url="http://127.0.0.1")
     cid = c.post("/api/cases", json={"name": rid}).json()["id"]
     eid = c.post(f"/api/cases/{cid}/evidence", json={"path": str(img_path)}).json()["id"]
     off = 2048 * 512

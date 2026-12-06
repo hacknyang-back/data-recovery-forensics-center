@@ -113,3 +113,20 @@ def test_hex_templates():
 def test_validate_bytes():
     assert disk.validate_bytes("a.png", labfactory.gen_png(__import__("random").Random(1), 500))["ok"]
     assert disk.validate_bytes("a.jpg", b"\xff\xd8\xff\xe0" + b"\0" * 100)["ok"] is False
+
+
+def test_imaging_refuses_evidence_and_linked_outputs(tmp_path):
+    src = tmp_path / "evidence.img"
+    original = b"synthetic evidence"
+    src.write_bytes(original)
+    symlink = tmp_path / "symlink.dd"
+    symlink.symlink_to(src)
+    hardlink = tmp_path / "hardlink.dd"
+    os.link(src, hardlink)
+    map_target = tmp_path / "image.dd.map.json"
+    map_target.symlink_to(src)
+    for output in (src, symlink, hardlink, tmp_path / "image.dd"):
+        with pytest.raises(safety.SafetyError):
+            imaging.image(imaging.SimulatedBadReader(src, []), output, src)
+    assert src.read_bytes() == original
+    assert not (tmp_path / "image.dd").exists()

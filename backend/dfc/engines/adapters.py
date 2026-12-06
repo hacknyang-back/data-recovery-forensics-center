@@ -6,6 +6,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from .. import safety
 from . import detect, require, run
 
 _PHOTOREC_TYPES = {"jpg": "jpg", "png": "png", "gif": "gif", "pdf": "pdf", "zip": "zip", "doc": "doc", "mp4": "mov",
@@ -77,7 +78,8 @@ def testdisk_analyze(src, timeout=1800):
 def ddrescue_image(src, dest, timeout=86400):
     """Two-pass GNU ddrescue: -n (no scraping) then -r1 retries, sharing one mapfile (resumable)."""
     exe = require("ddrescue")["path"]
-    mapf = Path(str(dest) + ".ddrescue.map")
+    dest = safety.check_output_file(dest, src)
+    mapf = safety.check_output_file(str(dest) + ".ddrescue.map", src)
     direct = ["-d"] if Path(src).is_block_device() else []  # O_DIRECT only makes sense on devices
     cmds = [[exe, *direct, "-n", "-b", "512", str(src), str(dest), str(mapf)],
             [exe, *direct, "-r1", "-b", "512", str(src), str(dest), str(mapf)]]
@@ -92,7 +94,14 @@ def ewf_acquire(src, dest_base, case_number="", examiner="DFC", description="", 
     """Read-only acquisition of an image file or device into EnCase 6 E01 (deflate), with MD5+SHA-1 stored inside.
     Returns (e01_path, ewfacquire stdout, cmd)."""
     exe = require("ewf_tools")["path"]
-    Path(dest_base).parent.mkdir(parents=True, exist_ok=True)
+    dest_base = Path(dest_base).absolute()
+    first_segment = safety.check_output_file(str(dest_base) + ".E01", src)
+    first_segment.parent.mkdir(parents=True, exist_ok=True)
+    for sibling in first_segment.parent.iterdir():
+        stem, sep, suffix = sibling.name.rpartition(".")
+        if (sep and stem == dest_base.name
+                and re.fullmatch(r"(?:e[0-9]{2}|[e-z][a-z]{2})", suffix, re.IGNORECASE)):
+            raise safety.SafetyError("E01 output segment already exists")
     cmd = [exe, "-u", "-t", str(dest_base), "-f", "encase6", "-c", "deflate:fast", "-d", "sha1", "-S", "1.9GiB",
            "-C", case_number or "-", "-D", description or "-", "-e", examiner, "-E", "-", "-N", "-", "-m", "fixed",
            "-M", "logical", "-b", "64", "-g", "64", str(src)]

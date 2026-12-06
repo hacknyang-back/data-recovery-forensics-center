@@ -1,4 +1,5 @@
 .venv/
+.venv-py310/
 __pycache__/
 *.pyc
 data/
@@ -9,3 +10,18 @@ frontend/dist/
 *.E01
 .playwright-mcp/
 tools/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.pcap
+*.pcapng
+*.dd
+*.raw
+*.mem
+*.e01
+*.log

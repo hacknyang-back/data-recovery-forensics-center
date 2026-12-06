@@ -3,6 +3,15 @@
 Environment: Ubuntu 22.04.5 (VMware), 2 vCPU, 3.8 GiB RAM, Python 3.10.12, TSK 4.15.0, TShark 3.6.2,
 PhotoRec/TestDisk 7.1, GNU ddrescue 1.26, Volatility 3 2.28.2.
 
+## 공개 전 독립 검수
+
+기준 개발 커밋은 `72d2431`입니다. Ubuntu 22.04 x86-64의 별도 체크아웃에 사용자 수준 Python 3.12.16과 Node.js 26.14.0으로 설치하고 Ubuntu 선택 엔진을 사용했습니다.
+
+- `scripts/test.sh`에서 55개 테스트가 통과했습니다. 기존 공개 표본을 읽기 전용으로 사용했습니다. 프런트엔드 타입 검사와 생산 빌드도 통과했고, 합성 실습의 복구 등급이 정답 매니페스트와 17/17 일치했습니다.
+- 추가 테스트는 이미징이 원본, 심볼릭 링크, 하드 링크, 링크된 맵을 거부하는지와 브라우저 요청 및 미리보기 응답 보호를 확인합니다.
+- 기존 Python 환경의 보안 감사 결과에 따라 Pillow를 13.0.0으로, pip와 setuptools를 각각 26.2와 84.1.0으로 올렸습니다. 새 가상환경의 `pip-audit`와 잠금 파일의 `npm audit`에서 알려진 취약점 보고는 0건이었습니다.
+- 아래 52개 테스트와 372화면 기록은 개발 단계 보고입니다.
+
 ## Automated (`scripts/test.sh`)
 - pytest: **52 passed** — core, API (incl. answer-leak and self-explanation tests), multi-FS (incl. block map = grades,
   zoomed window), artifacts (incl. standalone LNK/Prefetch evidence), E01 round trip, bilingual content check
@@ -57,4 +66,4 @@ persists across reload), Hex at 390 px, Memory on M57 after re-run (192.168.1.10
 2.5.29.x OIDs low). English-mode text scan of Disk/Deleted/Windows/Linux/Memory/Metadata/Evidence/Case with every
 evidence item and every tab: no Korean left except case names/descriptions stored by earlier sessions (user data).
 
-Not yet measured: E01 sample, images ≥10 GB, real devices (none attached; device paths are read-only), Linux memory.
+Not yet measured: images ≥10 GB, real devices, and Linux memory.

@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from dfc import api, edu, jobs
 
-c = TestClient(api.app)
+c = TestClient(api.app, base_url="http://127.0.0.1")
 
 
 def _wait(jid):
@@ -153,3 +153,22 @@ def test_displayed_content_is_bilingual():
     for iid, it in edu.content().items():
         walk(it, iid)
     assert not bad, bad[:10]
+
+
+def test_local_api_browser_boundary():
+    assert c.get("/api/cases", headers={"Host": "untrusted.invalid"}).status_code == 400
+    assert c.get("/api/cases", headers={"Origin": "http://untrusted.invalid"}).status_code == 403
+    assert c.get("/api/cases", headers={"Origin": "http://127.0.0.1:5760"}).status_code == 200
+
+
+def test_recovery_preview_is_sandboxed(tmp_path, monkeypatch):
+    from dfc import config
+
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    recovered = tmp_path / "recovered.html"
+    recovered.write_text("<script>ignored</script>")
+    response = c.get("/api/files", params={"path": str(recovered)})
+    assert response.status_code == 200
+    assert response.headers["content-security-policy"] == "sandbox; default-src 'none'"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cache-control"] == "no-store"

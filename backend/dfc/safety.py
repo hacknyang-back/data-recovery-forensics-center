@@ -46,10 +46,24 @@ def check_output_dir(out_dir, source_path):
     return out
 
 
+def check_output_file(path, source_path):
+    """Check the actual write target, including links and special files."""
+    target = Path(path).absolute()
+    check_output_dir(target.parent, source_path)
+    if target.is_symlink():
+        raise SafetyError("refusing to write through an output symlink")
+    if target.exists():
+        st = target.stat()
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink > 1 or target.samefile(source_path):
+            raise SafetyError("refusing to write to evidence, a shared inode, or a special file")
+    return target
+
+
 def safe_join(base, name: str) -> Path:
     """Join an untrusted (evidence-derived) filename under base, defeating ../ and absolute paths."""
     clean = "".join(c if c.isprintable() and c not in "/\\\0" else "_" for c in name).strip(". ") or "_unnamed"
-    p = (Path(base) / clean[:200]).resolve()
-    if Path(base).resolve() not in p.parents:
+    p = Path(base) / clean[:200]
+    resolved = p.resolve()
+    if p.is_symlink() or Path(base).resolve() not in resolved.parents:
         raise SafetyError("path traversal blocked")
-    return p
+    return resolved
