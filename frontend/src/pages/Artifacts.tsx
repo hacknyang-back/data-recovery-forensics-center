@@ -152,11 +152,12 @@ function EvLink({ id, to = "evidence" }: { id: number; to?: string }) {
 }
 
 function StompRow({ x }: { x: any }) {
+  const { tt } = useT();
   const keys = ["created", "modified", "mft_modified", "accessed"].filter((k) => x.si?.[k] || x.fn?.[k]);
   const vals = keys.flatMap((k) => [x.si?.[k], x.fn?.[k]]).filter(Boolean);
   const lo = Math.min(...vals), hi = Math.max(...vals), span = Math.max(1, hi - lo);
   return <div style={{ padding: "10px 0", borderBottom: "1px solid var(--border)" }}>
-    <div className="row" style={{ marginBottom: 6 }}><b className="mono" style={{ fontSize: 12.5 }}>{x.path}</b>{x.flags.map((f: string) => <span key={f} className="chip bad">{f}</span>)}</div>
+    <div className="row" style={{ marginBottom: 6 }}><b className="mono" style={{ fontSize: 12.5 }}>{x.path}</b>{x.flags.map((f: any) => <span key={tt(f)} className="chip bad">{tt(f)}</span>)}</div>
     {keys.map((k) => <div key={k} className="row small" style={{ gap: 10 }}>
       <span className="muted" style={{ width: 92 }}>{k}</span>
       <svg viewBox="0 0 400 16" width="100%" height="16" style={{ flex: 1, maxWidth: 520 }}>
@@ -169,7 +170,7 @@ function StompRow({ x }: { x: any }) {
 }
 
 function EvtxView({ r }: { r: any }) {
-  const { t } = useT();
+  const { t, tt } = useT();
   const [onlySus, setOnlySus] = useState(true);
   const [id, setId] = useState<string | null>(null);
   const recs = (r.records as any[]).filter((x) => (!onlySus || x.suspicious) && (!id || String(x.event_id) === id));
@@ -181,7 +182,7 @@ function EvtxView({ r }: { r: any }) {
       right={<label className="row small"><input type="checkbox" checked={onlySus} onChange={(e) => setOnlySus(e.target.checked)} />{t("조사 가치가 높은 이벤트만", "Investigative events only")}</label>}>
       <VTable rows={recs} height={540} cols={[
         { h: "UTC", w: "150px", r: (x) => <M>{fmtTs(x.ts)}</M> }, { h: "ID", w: "56px", r: (x) => <b>{x.event_id}</b> },
-        { h: t("의미", "Meaning"), w: "minmax(0,1.2fr)", r: (x) => x.meaning ?? "" }, { h: t("사용자", "User"), w: "minmax(0,.7fr)", r: (x) => x.user ?? "" },
+        { h: t("의미", "Meaning"), w: "minmax(0,1.2fr)", r: (x) => tt(x.meaning) }, { h: t("사용자", "User"), w: "minmax(0,.7fr)", r: (x) => x.user ?? "" },
         { h: "IP", w: "120px", r: (x) => <M>{x.ip ?? ""}</M> }, { h: t("프로세스", "Process"), w: "minmax(0,1fr)", r: (x) => <M>{x.process ?? ""}</M> }]}
         empty={<p className="muted" style={{ padding: 12 }}>{t("해당 이벤트 없음", "No matching events")}</p>} />
     </Panel>
@@ -219,19 +220,19 @@ export function LinuxPage() {
 }
 
 function LinuxPart({ L }: { L: any }) {
-  const { t } = useT();
+  const { t, tt } = useT();
   const [tab, setTab] = useState("auth");
   const sus = L.persistence.filter((x: any) => x.suspicious).length + L.history.filter((x: any) => x.suspicious).length;
   const inferred = L.auth.filter((e: any) => e.year_inferred).length;
   return <>
     <Panel title={<>{L.hostname || "?"} <span className="muted" style={{ fontWeight: 400 }}>{(L.os_release.match(/PRETTY_NAME="([^"]+)"/) ?? [])[1]}</span></>} icon="linux">
       <div className="grid4">
-        <Stat label={t("계정", "Accounts")} value={L.accounts.length} sub={t(`주의 ${L.accounts.filter((x: any) => x.flags.some((f: string) => f !== "sudo 권한")).length}`, `${L.accounts.filter((x: any) => x.flags.some((f: string) => f !== "sudo 권한")).length} flagged`)} />
+        <Stat label={t("계정", "Accounts")} value={L.accounts.length} sub={t(`주의 ${L.accounts.filter((x: any) => x.flags.some((f: any) => (f.ko ?? f) !== "sudo 권한")).length}`, `${L.accounts.filter((x: any) => x.flags.some((f: any) => (f.ko ?? f) !== "sudo 권한")).length} flagged`)} />
         <Stat label={t("인증 이벤트", "Auth events")} value={L.auth.length} sub={inferred ? t(`연도 추정 ${inferred}`, `${inferred} with inferred year`) : undefined} />
         <Stat label={t("무차별 대입", "Brute force")} value={L.brute_force.length} tone={L.brute_force.length ? "var(--danger)" : undefined} />
         <Stat label={t("의심 지속성·명령", "Suspicious persistence/commands")} value={sus} tone={sus ? "var(--warn)" : undefined} />
       </div>
-      {L.assumptions.map((x: string) => <p key={x} className="small" style={{ margin: "10px 0 0" }}><span className="chip warn"><Icon name="info" />{t("가정", "Assumption")}</span> {x}</p>)}
+      {L.assumptions.map((x: any) => <p key={tt(x)} className="small" style={{ margin: "10px 0 0" }}><span className="chip warn"><Icon name="info" />{t("가정", "Assumption")}</span> {tt(x)}</p>)}
     </Panel>
     {L.brute_force.map((b: any) => <div key={b.ip} className="panel pad" style={{ boxShadow: "inset 4px 0 0 var(--danger)" }}>
       <div className="row"><Icon name="alert" /><b>{t("무차별 대입", "Brute force")} · <M>{b.ip}</M></b><span className="chip bad">{t(`실패 ${b.failures}회`, `${b.failures} failures`)}</span>
@@ -245,7 +246,7 @@ function LinuxPart({ L }: { L: any }) {
         rows={L.auth.map((e: any) => [<M>{fmtTs(e.ts)}</M>, <span className={`chip ${/fail/.test(e.type) ? "bad" : /login/.test(e.type) ? "ok" : ""}`}>{e.type}</span>, e.user ?? "", <M>{e.ip ?? ""}</M>, <M>{e.command ?? ""}</M>,
           e.year_inferred ? <span className="chip warn" title={t("연도를 mtime으로 추정함", "year inferred from mtime")}>{t("연도 추정", "year inferred")}</span> : ""])} empty={t("없음", "None")} />}
       {tab === "acct" && <Table head={[t("사용자", "User"), "UID", t("셸", "Shell"), t("판단", "Findings")]}
-        rows={L.accounts.map((x: any) => [<b>{x.user}</b>, x.uid, <M>{x.shell}</M>, <div className="row" style={{ gap: 4 }}>{x.flags.map((f: string) => <span key={f} className={`chip ${f === "sudo 권한" ? "" : "bad"}`}>{f}</span>)}</div>])} />}
+        rows={L.accounts.map((x: any) => [<b>{x.user}</b>, x.uid, <M>{x.shell}</M>, <div className="row" style={{ gap: 4 }}>{x.flags.map((f: any) => <span key={tt(f)} className={`chip ${(f.ko ?? f) === "sudo 권한" ? "" : "bad"}`}>{tt(f)}</span>)}</div>])} />}
       {tab === "pers" && <Table head={[t("종류", "Kind"), t("파일", "File"), t("항목", "Entry")]}
         rows={L.persistence.map((x: any) => [x.kind, <M>{x.file}</M>, <span className="row" style={{ gap: 6 }}><Flag on={x.suspicious}>{t("의심", "suspicious")}</Flag><M>{x.entry}</M></span>])} empty={t("없음", "None")} />}
       {tab === "hist" && <Table head={[t("파일", "File"), "#", t("명령", "Command")]}
@@ -274,7 +275,7 @@ function JournalTable({ rows }: { rows: any[] }) {
 
 /* ============================================================== Memory */
 export function MemoryPage() {
-  const { t } = useT();
+  const { t, tt } = useT();
   const a = useArtifacts(area("memory")!.accepts!, { os: "windows" });
   const m = a.data?.memory;
   const [low, setLow] = useState(false);
@@ -312,9 +313,11 @@ export function MemoryPage() {
             </Panel>}
             <Panel title="IOC" icon="search" sub={t("심볼 없이 메모리 전체를 바이트 스캔", "byte scan of the whole image, no symbols needed")}
               right={<label className="row small"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} />{t(`낮은 신뢰도 IP도 보기 (${(m.ioc.ipv4_low ?? []).length})`, `Show low-confidence IPs (${(m.ioc.ipv4_low ?? []).length})`)}</label>} flush>
+              {Array.isArray(m.ioc.ipv4[0]) && <div className="learn" style={{ margin: 12 }}><Icon name="alert" /><span>{t("이 결과는 IP 신뢰도 분류(v0.3) 이전에 만들어졌습니다. '다시 분석'을 누르면 OID 같은 오탐(x.y.0.0, 2.5.29.x)이 낮은 신뢰도로 분리됩니다.",
+                "This result predates IP confidence scoring (v0.3). Analyze again to separate OID-like false positives (x.y.0.0, 2.5.29.x) as low confidence.")}</span></div>}
               <Table max={300} head={["IPv4", "n", t("신뢰도", "Confidence"), t("이유", "Why")]}
                 rows={[...m.ioc.ipv4, ...(low ? m.ioc.ipv4_low ?? [] : [])].map((x: any) => Array.isArray(x) ? [<M>{x[0]}</M>, x[1], "", ""]
-                  : [<M>{x.ip}</M>, x.n, <span className={`chip ${x.confidence === "high" ? "ok" : "warn"}`}>{x.confidence === "high" ? t("높음", "high") : t("낮음", "low")}</span>, <span className="small muted">{x.why}</span>])} />
+                  : [<M>{x.ip}</M>, x.n, <span className={`chip ${x.confidence === "high" ? "ok" : "warn"}`}>{x.confidence === "high" ? t("높음", "high") : t("낮음", "low")}</span>, <span className="small muted">{tt(x.why)}</span>])} />
               <Table max={220} head={["URL", "n"]} rows={m.ioc.urls.slice(0, 30).map(([u, n]: any) => [<M>{u}</M>, n])} />
               {m.ioc.emails?.length > 0 && <Table max={160} head={["E-mail", "n"]} rows={m.ioc.emails.slice(0, 20).map(([u, n]: any) => [<M>{u}</M>, n])} />}
             </Panel>

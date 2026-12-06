@@ -48,13 +48,32 @@ def registry_key(path, key_path="\\"):
 
 
 # ---------------- EVTX ----------------
-EVENT_MEANING = {
-    4624: "로그온 성공", 4625: "로그온 실패", 4634: "로그오프", 4648: "명시적 자격 증명 로그온", 4672: "특수 권한 로그온",
-    4688: "프로세스 생성", 4697: "서비스 설치", 4698: "예약 작업 생성", 4720: "사용자 계정 생성", 4722: "계정 활성화",
-    4724: "암호 재설정 시도", 4728: "전역 그룹에 구성원 추가", 4732: "로컬 그룹에 구성원 추가", 4738: "계정 변경",
-    4740: "계정 잠김", 4768: "Kerberos TGT 요청", 4769: "Kerberos 서비스 티켓 요청", 4776: "NTLM 자격 증명 검증",
-    1102: "보안 로그 삭제", 104: "이벤트 로그 삭제", 7045: "서비스 설치(System)", 7036: "서비스 상태 변경",
-    6005: "이벤트 로그 서비스 시작(부팅)", 6006: "이벤트 로그 서비스 중지(종료)", 1074: "시스템 종료/재시작 요청",
+EVENT_MEANING = {  # {ko, en}: shown per UI language; timeline text carries both
+    4624: {"ko": "로그온 성공", "en": "Logon success"},
+    4625: {"ko": "로그온 실패", "en": "Logon failure"},
+    4634: {"ko": "로그오프", "en": "Logoff"},
+    4648: {"ko": "명시적 자격 증명 로그온", "en": "Logon with explicit credentials"},
+    4672: {"ko": "특수 권한 로그온", "en": "Special privileges logon"},
+    4688: {"ko": "프로세스 생성", "en": "Process created"},
+    4697: {"ko": "서비스 설치", "en": "Service installed"},
+    4698: {"ko": "예약 작업 생성", "en": "Scheduled task created"},
+    4720: {"ko": "사용자 계정 생성", "en": "User account created"},
+    4722: {"ko": "계정 활성화", "en": "Account enabled"},
+    4724: {"ko": "암호 재설정 시도", "en": "Password reset attempt"},
+    4728: {"ko": "전역 그룹에 구성원 추가", "en": "Member added to global group"},
+    4732: {"ko": "로컬 그룹에 구성원 추가", "en": "Member added to local group"},
+    4738: {"ko": "계정 변경", "en": "Account changed"},
+    4740: {"ko": "계정 잠김", "en": "Account locked out"},
+    4768: {"ko": "Kerberos TGT 요청", "en": "Kerberos TGT requested"},
+    4769: {"ko": "Kerberos 서비스 티켓 요청", "en": "Kerberos service ticket requested"},
+    4776: {"ko": "NTLM 자격 증명 검증", "en": "NTLM credential validation"},
+    1102: {"ko": "보안 로그 삭제", "en": "Security log cleared"},
+    104: {"ko": "이벤트 로그 삭제", "en": "Event log cleared"},
+    7045: {"ko": "서비스 설치(System)", "en": "Service installed (System)"},
+    7036: {"ko": "서비스 상태 변경", "en": "Service state changed"},
+    6005: {"ko": "이벤트 로그 서비스 시작(부팅)", "en": "Event log service started (boot)"},
+    6006: {"ko": "이벤트 로그 서비스 중지(종료)", "en": "Event log service stopped (shutdown)"},
+    1074: {"ko": "시스템 종료/재시작 요청", "en": "Shutdown/restart requested"},
 }
 SUSPICIOUS = {1102, 104, 4720, 4732, 4728, 7045, 4697, 4698}
 
@@ -190,9 +209,11 @@ def si_fn_times(img, offset):
             continue
         flags = []
         if si[0] < fn[0]:
-            flags.append("$SI 생성 시각이 $FN 생성 시각보다 이전(타임스탬프 조작 의심)")
+            flags.append({"ko": "$SI 생성 시각이 $FN 생성 시각보다 이전(타임스탬프 조작 의심)",
+                          "en": "$SI creation time earlier than $FN creation time (possible timestomping)"})
         if all(x % 10_000_000 == 0 for x in si) and not all(x % 10_000_000 == 0 for x in fn):
-            flags.append("$SI 시각의 소수부가 모두 0(도구로 설정된 시각 의심)")
+            flags.append({"ko": "$SI 시각의 소수부가 모두 0(도구로 설정된 시각 의심)",
+                          "en": "$SI times have zero sub-second parts (likely set by a tool)"})
         names = ("created", "modified", "mft_modified", "accessed")
         out.append({"path": path, "inode": m.addr, "si": dict(zip(names, map(filetime, si))),
                     "fn": dict(zip(names, map(filetime, fn))), "flags": flags})

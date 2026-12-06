@@ -269,7 +269,7 @@ def _artifacts(params, ctx):
     if kind == "evtx":
         r = windows.evtx(e["path"])
         res["evtx"] = r
-        ev += [(x["ts"], "windows", f"evtx.{x['event_id']}", f"{x['event_id']} {x['meaning'] or ''} "
+        ev += [(x["ts"], "windows", f"evtx.{x['event_id']}", f"{x['event_id']} {both(x['meaning'])} "
                 f"{x['user'] or ''} {x['ip'] or ''} {x['process'] or ''}".strip(), src) for x in r["records"]]
         prov = engines.provenance("evtx", f"python-evtx parse {e['path']}", e["sha256"])
     elif kind == "registry":
@@ -355,7 +355,7 @@ def _artifacts(params, ctx):
                     except (OSError, ValueError, IOError) as x:
                         found.setdefault("errors", []).append(f"{path}: {x}")
                 part["windows"] = found
-                ev += [(t["si"]["created"], "windows", "timestomp.suspect", f"{t['path']}: {'; '.join(t['flags'])}", src)
+                ev += [(t["si"]["created"], "windows", "timestomp.suspect", f"{t['path']}: {'; '.join(map(both, t['flags']))}", src)
                        for t in part["timestomp"]]
             part["browser"] = browser.find_browser_dbs(img, off)
             for b in part["browser"]:
@@ -369,3 +369,8 @@ def _artifacts(params, ctx):
     add_events(e["case_id"], e["id"], ev)
     res["events_added"] = len([x for x in ev if x[0]])
     return res, prov
+
+
+def both(d):
+    """Stored text (timeline, CSV, search) carries both languages: 'English (한국어)'."""
+    return f"{d['en']} ({d['ko']})" if isinstance(d, dict) else (d or "")

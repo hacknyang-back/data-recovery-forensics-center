@@ -93,12 +93,13 @@ _PAT = {
 def ip_confidence(ip):
     """Dotted quads in memory are often not addresses. Nothing is dropped: low-confidence hits stay visible with why."""
     if ip.startswith(("2.5.", "1.3.6.", "1.2.840.")):
-        return {"confidence": "low", "why": "X.509/ASN.1 OID 형태"}
+        return {"confidence": "low", "why": {"ko": "X.509/ASN.1 OID 형태", "en": "X.509/ASN.1 OID pattern"}}
     a, b, c, d = map(int, ip.split("."))
     if c == 0 and d == 0 and a < 10:
-        return {"confidence": "low", "why": "버전 문자열 형태(x.y.0.0)"}
-    return {"confidence": "high", "why": "사설" if a == 10 or (a == 192 and b == 168) or (a == 172 and 16 <= b < 32)
-            else "루프백" if a == 127 else "공인"}
+        return {"confidence": "low", "why": {"ko": "버전 문자열 형태(x.y.0.0)", "en": "version-string pattern (x.y.0.0)"}}
+    kind = ("private" if a == 10 or (a == 192 and b == 168) or (a == 172 and 16 <= b < 32)
+            else "loopback" if a == 127 else "public")
+    return {"confidence": "high", "why": {"ko": {"private": "사설", "loopback": "루프백", "public": "공인"}[kind], "en": kind}}
 
 
 def ioc_scan(dump, chunk=16 << 20, top=50, progress=None):

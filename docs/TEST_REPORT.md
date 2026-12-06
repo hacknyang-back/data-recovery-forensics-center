@@ -53,6 +53,8 @@ inside its panel), the top bar clipping the language switch at 390 px, Engines t
 Real jobs run on lab-fat-overwrite and shown in the UI: deleted recovery (2 files), partition scan + TestDisk
 (1 candidate, agreement), E01 imaging (stored MD5 = ewfverify MD5 = source MD5), PhotoRec carving; evidence
 re-verify afterwards: SHA-256 unchanged. Visual spot checks: Workbench, Deleted Recovery, Disk Imaging (E01 result
-persists across reload), Hex at 390 px.
+persists across reload), Hex at 390 px, Memory on M57 after re-run (192.168.1.107 etc. high; 6.0.0.0, 5.1.0.0 and
+2.5.29.x OIDs low). English-mode text scan of Disk/Deleted/Windows/Linux/Memory/Metadata/Evidence/Case with every
+evidence item and every tab: no Korean left except case names/descriptions stored by earlier sessions (user data).
 
 Not yet measured: E01 sample, images ≥10 GB, real devices (none attached; device paths are read-only), Linux memory.

@@ -58,9 +58,9 @@ def test_windows_lab(labs):
 
 def test_linux_server_lab(labs):
     r = linux.analyze(labs["lab-linux-server"], OFF)  # year inferred from auth.log mtime, no hint
-    assert r["auth"][0]["ts"] == 1735787401 and "mtime" in r["assumptions"][0]
+    assert r["auth"][0]["ts"] == 1735787401 and "mtime" in r["assumptions"][0]["en"]
     acc = {a["user"]: a["flags"] for a in r["accounts"]}
-    assert "UID 0 백도어 계정 의심" in acc["sysupd"] and acc["root"] == []
+    assert {"ko": "UID 0 백도어 계정 의심", "en": "Possible UID 0 backdoor account"} in acc["sysupd"] and acc["root"] == []
     bf = r["brute_force"][0]
     assert (bf["ip"], bf["failures"], bf["then_success"]) == ("198.51.100.23", 6, ["deploy"])
     sus = {p["file"] for p in r["persistence"] if p["suspicious"]}
@@ -120,7 +120,7 @@ def test_syslog_year_rollover():
     text = ("Dec 31 23:59:58 h sshd[1]: Accepted password for a from 10.0.0.1 port 1 ssh2\n"
             "Jan  1 00:00:02 h sshd[2]: Accepted password for b from 10.0.0.1 port 2 ssh2\n")
     ev, how = linux.auth_events(text, anchor_ts=calendar.timegm((2026, 1, 3, 0, 0, 0)))
-    assert [time.gmtime(e["ts"]).tm_year for e in ev] == [2025, 2026] and "mtime" in how
+    assert [time.gmtime(e["ts"]).tm_year for e in ev] == [2025, 2026] and "mtime" in how["en"]
     ev, _ = linux.auth_events(text, year=2030)  # analyst override, no anchor
     assert [time.gmtime(e["ts"]).tm_year for e in ev] == [2029, 2030]
 

@@ -22,6 +22,10 @@
   content API no longer exposes scenario answers or rubrics, index.html served no-cache.
 - Bilingual learning content: concepts, glossary, practice, assessment, scenario, Visual Lab text and grading/triage
   feedback now come as {ko, en} (test keeps it that way); only grading keywords stay as matching patterns.
+- Bilingual engine output: EVTX event meanings, $SI/$FN and Linux account flags, syslog-year assumptions and IOC
+  reasons are {ko, en}; stored timeline text carries both ('Logon success (로그온 성공)') so search works in either.
+- Analysis screens offer matching evidence from other cases when the current case has none; Memory flags results
+  made before IP confidence scoring and asks for a re-run.
 - Requirements changes: none.
 
 ## 0.2.0 — 2026-12-06

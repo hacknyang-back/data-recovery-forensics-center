@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { area, type Status } from "./areas";
 import { Cat, type Mood } from "./brand/Cat";
 import { Icon } from "./brand/Icons";
-import { useCase, useSt, useT } from "./lib";
+import { api, useCase, useSt, useT } from "./lib";
 
 export function StatusChip({ s }: { s: Status }) {
   const { t } = useT();
@@ -70,7 +70,18 @@ export function NeedEvidence({ accepts }: { accepts?: string[] }) {
   const st = useSt();
   const { c, ev } = useCase();
   const ok = (c?.evidence ?? []).filter((e: any) => !accepts || accepts.includes(e.kind));
-  if (ev && (!accepts || accepts.includes(ev.kind))) return null;
+  const fits = !!ev && (!accepts || accepts.includes(ev.kind));
+  // nothing usable in this case: look for matching evidence in the other cases
+  const [elsewhere, setElsewhere] = useState<{ cid: number; cname: string; e: any }[]>([]);
+  useEffect(() => {
+    if (fits || !c || ok.length || !accepts) { setElsewhere([]); return; }
+    let live = true;
+    api<any[]>("/api/cases").then((cs) => Promise.all(cs.filter((x) => x.id !== c.id && x.n_evidence).map((x) => api<any>(`/api/cases/${x.id}`))))
+      .then((full) => live && setElsewhere(full.flatMap((x) => (x.evidence ?? []).filter((e: any) => accepts.includes(e.kind)).map((e: any) => ({ cid: x.id, cname: x.name, e })))))
+      .catch(() => {});
+    return () => { live = false; };
+  }, [fits, c?.id, ok.length, accepts?.join()]);
+  if (fits) return null;
   return (
     <Panel>
       <Empty mood={c ? "think" : "idle"} title={!c ? t("작업할 사건을 고르세요", "Pick a case to work on") : ev ? t("이 화면에 맞지 않는 증거입니다", "This evidence does not fit this screen") : t("분석할 증거를 고르세요", "Pick evidence to analyze")}
@@ -78,6 +89,8 @@ export function NeedEvidence({ accepts }: { accepts?: string[] }) {
           {!c && <a className="btn" href="#/cases"><Icon name="cases" />{t("사건 열기·만들기", "Open or create a case")}</a>}
           {!c && <a className="btn ghost" href="#/edu/practice"><Icon name="practice" />{t("실습 이미지로 시작", "Start with a practice image")}</a>}
           {c && ok.map((e: any) => <button key={e.id} className="btn ghost" onClick={() => st.setEvId(e.id)}><Icon name="disk" />#{e.id} {e.label} <span className="chip">{e.kind}</span></button>)}
+          {c && !ok.length && elsewhere.slice(0, 4).map(({ cid, cname, e }) => <button key={e.id} className="btn ghost" onClick={() => { st.setCaseId(cid); st.setEvId(e.id); }}
+            title={cname}><Icon name="cases" />{t(`사건 #${cid}의`, `Case #${cid}:`)} {e.label} <span className="chip">{e.kind}</span></button>)}
           {c && !ok.length && <a className="btn ghost" href="#/pro/case">{t("사건에 증거 등록하기", "Add evidence to the case")}</a>}
         </div>}>
         {accepts && t(`이 화면이 다루는 형식: ${accepts.join(", ")}`, `This screen handles: ${accepts.join(", ")}`)}

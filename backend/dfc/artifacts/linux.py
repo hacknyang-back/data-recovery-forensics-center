@@ -46,11 +46,11 @@ def accounts(fs):
         sh = shadow.get(p[0])
         flags = []
         if p[2] == "0" and p[0] != "root":
-            flags.append("UID 0 백도어 계정 의심")
+            flags.append({"ko": "UID 0 백도어 계정 의심", "en": "Possible UID 0 backdoor account"})
         if sh and sh[1] not in ("*", "!", "!!", "", "!*") and p[6].endswith(("nologin", "false")):
-            flags.append("로그인 불가 셸인데 암호가 설정됨")
+            flags.append({"ko": "로그인 불가 셸인데 암호가 설정됨", "en": "Password set on a no-login shell"})
         if p[0] in sudoers:
-            flags.append("sudo 권한")
+            flags.append({"ko": "sudo 권한", "en": "sudo rights"})
         out.append({"user": p[0], "uid": int(p[2]) if p[2].isdigit() else p[2], "gid": p[3], "home": p[5],
                     "shell": p[6], "has_password": bool(sh and sh[1] not in ("*", "!", "!!", "", "!*")),
                     "last_change_days": sh[2] if sh and len(sh) > 2 else None, "flags": flags})
@@ -74,17 +74,18 @@ def syslog_years(stamps, anchor_ts=None, year=None):
     year is used for the last line. Returns (years, method)."""
     import calendar
     if not stamps:
-        return [], "none"
+        return [], None
     if anchor_ts:
         a = time.gmtime(anchor_ts)
         y = a.tm_year
         last = stamps[-1]
         if (last[0], last[1]) > (a.tm_mon, a.tm_mday):  # a line "after" the mtime date must be from last year
             y -= 1
-        method = f"파일 mtime({time.strftime('%Y-%m-%d', a)}) 기준 역방향 연도 추정"
+        d = time.strftime('%Y-%m-%d', a)
+        method = {"ko": f"파일 mtime({d}) 기준 역방향 연도 추정", "en": f"year inferred backwards from file mtime ({d})"}
     else:
         y = year or time.gmtime().tm_year
-        method = f"mtime 없음: 마지막 줄을 {y}년으로 가정"
+        method = {"ko": f"mtime 없음: 마지막 줄을 {y}년으로 가정", "en": f"no mtime: last line assumed to be in {y}"}
     years = [0] * len(stamps)
     for k in range(len(stamps) - 1, -1, -1):
         if k < len(stamps) - 1 and stamps[k][0] > stamps[k + 1][0]:
@@ -216,7 +217,8 @@ def analyze(img, offset, year=None):
             ev, how = auth_events(t.decode(errors="replace"), year, anchor_ts=None if year else mtime)
             auth += ev
             if how:
-                assumptions.append(f"/var/log/{name}: {how}; 시간대 정보 없음 → UTC로 표시")
+                assumptions.append({"ko": f"/var/log/{name}: {how['ko']}; 시간대 정보 없음 → UTC로 표시",
+                                    "en": f"/var/log/{name}: {how['en']}; no time zone → shown as UTC"})
     auth.sort(key=lambda e: e["ts"])
     journals = []
     for d in list_dir(fs, "/var/log/journal"):
