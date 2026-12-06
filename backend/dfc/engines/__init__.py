@@ -52,6 +52,8 @@ ENGINES = {
                  "scripts/fetch-tools.sh", ["metadata"]),
     "tsk_cli": ("The Sleuth Kit CLI (mmls/fls)", "bin", "fls", "IPL/CPL (subprocess only)", "scripts/fetch-tools.sh",
                 ["crosscheck"]),
+    "ewf_tools": ("libewf tools (ewfacquire/ewfverify)", "bin", "ewfacquire", "LGPL-3.0+ (subprocess only)",
+                  "scripts/fetch-tools.sh", ["imaging"]),
     "foremost": ("foremost", "bin", "foremost", "Public domain", "scripts/fetch-tools.sh", ["carving"]),
     "mtools": ("GNU mtools", "bin", "mcopy", "GPL-3.0+ (subprocess only)", "scripts/fetch-tools.sh", ["labfactory"]),
     "ntfsprogs": ("ntfs-3g ntfsprogs", "bin", "ntfscp", "GPL-2.0+ (subprocess only)", "sudo apt install ntfs-3g",
@@ -96,7 +98,7 @@ def detect(engine_id):
             info["available"], info["path"] = True, path
             info["local"] = str(path).startswith(str(TOOLS))
             flag = {"debugfs": "-V", "photorec": "/version", "testdisk": "/version", "fls": "-V", "foremost": "-V",
-                    "exiftool": "-ver", "ntfscp": "-V"}.get(probe, "--version")
+                    "exiftool": "-ver", "ntfscp": "-V", "ewfacquire": "-V"}.get(probe, "--version")
             try:
                 out = run([path, flag], timeout=10)
                 info["version"] = ((out.stdout or out.stderr).strip().splitlines() or ["?"])[0][:120]

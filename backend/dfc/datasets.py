@@ -10,6 +10,8 @@ from . import config
 _RG = "https://raw.githubusercontent.com/mkorman90/regipy/master/regipy_tests/data/"
 _EV = "https://raw.githubusercontent.com/williballenthin/python-evtx/master/tests/data/"
 REGIPY = ("regipy test data", "MIT", "https://github.com/mkorman90/regipy")
+_PL = "https://raw.githubusercontent.com/log2timeline/plaso/56af18ef87288c8b1dba9b904cdb58a05b1c3e74/test_data/"
+PLASO = ("Plaso test data (pinned commit 56af18e)", "Apache-2.0", "https://github.com/log2timeline/plaso")
 PYEVTX = ("python-evtx test data", "Apache-2.0", "https://github.com/williballenthin/python-evtx")
 
 DATASETS = {
@@ -28,6 +30,20 @@ DATASETS = {
                       PYEVTX, False),
     "system.evtx": (_EV + "system.evtx", "ccb83cfefc9038017224cd97b800b66e248fe14529649ddf47907e5a2021449e",
                     PYEVTX, False),
+    "NeroInfoTool.lnk": (_PL + "NeroInfoTool.lnk",
+                         "186fd33109985cccb41a5fcc4fdc9d53b71d8d286e1b65b74dd9ad065a863fbb", PLASO, False),
+    "example.lnk": (_PL + "example.lnk", "dd6dcad341a17c639522c36afba7f9fbca708997b7e678f83d9e72323d771c19",
+                    PLASO, False),
+    "CMD.EXE-087B4001.pf": (_PL + "winprefetch/CMD.EXE-087B4001.pf",
+                            "93ec53e941b285d1d2a11e1224ab2d5c7a1b8ac493ab8dec407f518c5655ae75", PLASO, False),
+    "PING.EXE-B29F6629.pf": (_PL + "winprefetch/PING.EXE-B29F6629.pf",
+                             "cdb6e2de2b02808755aa2591708ebe155ee3483947e230f5fdd6870390fafd26", PLASO, False),
+    "WUAUCLT.EXE-830BCC14.pf": (_PL + "winprefetch/WUAUCLT.EXE-830BCC14.pf",
+                                "fc20953fefb17df1e14eb7fdf4b3ea0ea597bd292cbc75712e71c6cc8af2f3ed", PLASO, False),
+    "NOTEPAD.EXE-D8414F97.pf": (_PL + "winprefetch/NOTEPAD.EXE-D8414F97.pf",
+                                "2eb257a375eda819c65e6b4e60dfb7b9c6691280e8cb40cec30d3e46ac96a50f", PLASO, False),
+    "plaso-image.E01": (_PL + "image.E01", "00f41c8cfa87f2aedfe81f9de3a28d1c6eb0d43e0d47ec4592f80cca3ada7868",
+                        PLASO, False),
     # Digital Corpora M57-Patents scenario RAM (Windows XP), published for research and education.
     "m57-pat-2009-12-05.mem": ("https://digitalcorpora.s3.amazonaws.com/corpora/scenarios/2009-m57-patents/ram/"
                                "pat-2009-12-05.winddramimage.zip",

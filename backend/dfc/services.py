@@ -117,6 +117,18 @@ def _image(params, ctx):
     e = evidence(params["evidence_id"])
     dest = Path(params.get("dest") or case_dir(e["case_id"]) / "images" / f"ev{e['id']}.dd")
     dest.parent.mkdir(parents=True, exist_ok=True)
+    safety.check_output_dir(dest.parent, e["path"])  # every engine: never write onto the source device
+    if params.get("engine") == "e01" and not params.get("simulate_lab"):
+        ctx.progress(0.05, "ewfacquire running (E01, deflate, MD5+SHA-1 embedded)")
+        e01, out, cmd = adapters.ewf_acquire(e["path"], dest.with_suffix(""), case_number=str(e["case_id"]),
+                                             description=e["label"])
+        ctx.progress(0.7, "ewfverify")
+        v, vcmd = adapters.ewf_verify(e01)
+        md5_src = disk.hash_file(e["path"])["md5"] if not e["is_device"] else e.get("md5")
+        return {"status": "done", "e01": e01, "verify": v, "source_md5": md5_src,
+                "md5_match": bool(v["md5_stored"] and v["md5_stored"] == md5_src),
+                "size": os.path.getsize(e01)}, \
+            engines.provenance("ewf_tools", " ".join(cmd) + " && " + " ".join(vcmd), e["sha256"])
     if params.get("engine") == "ddrescue" and not params.get("simulate_lab"):
         ctx.progress(0.05, "GNU ddrescue running")
         rmap, cmds, mapf = adapters.ddrescue_image(e["path"], dest)

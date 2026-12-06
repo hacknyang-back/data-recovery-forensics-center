@@ -1,3 +1,4 @@
+import json
 """Third-party filesystem implementations + external engines, checked against answer manifests."""
 import hashlib
 
@@ -80,3 +81,32 @@ def test_ddrescue_image_is_exact(built, tmp_path):
     rows, cmds, mapf = adapters.ddrescue_image(path, tmp_path / "x.dd")
     assert rows == [[0, path.stat().st_size, "+"]]
     assert hashlib.sha256((tmp_path / "x.dd").read_bytes()).hexdigest() == m["image_sha256"]
+
+
+@pytest.mark.parametrize("rid", ["lab-ntfs-basic", "lab-fat32-lfn", "lab-windows-user"])
+def test_screen_equals_engine_equals_icat(rid, tmp_path):
+    """What the Deleted screen shows (API) == DFC engine output == TSK icat (independent CLI) byte for byte."""
+    from fastapi.testclient import TestClient
+
+    from dfc import api, engines, services
+    if not engines.detect("tsk_cli")["available"]:
+        pytest.skip("TSK CLI not available")
+    img_path, man = labfactory.build(labfactory.load_recipe(rid), tmp_path)
+    c = TestClient(api.app)
+    cid = c.post("/api/cases", json={"name": rid}).json()["id"]
+    eid = c.post(f"/api/cases/{cid}/evidence", json={"path": str(img_path)}).json()["id"]
+    off = 2048 * 512
+    shown = c.get(f"/api/evidence/{eid}/deleted?offset={off}").json()
+    img = disk.open_image(img_path)
+    assert shown == json.loads(json.dumps(disk.deleted_with_recoverability(img, off)))
+    icat = str(engines.which("icat"))
+    checked = 0
+    for d in shown:
+        if d["grade"] != "A":
+            continue
+        mine = disk.read_file(img, off, d["inode"])
+        theirs = engines.run([icat, "-r", "-o", "2048", str(img_path), str(d["inode"])], timeout=60,
+                             text=False).stdout
+        assert mine == theirs, d["path"]
+        checked += 1
+    assert checked >= 1

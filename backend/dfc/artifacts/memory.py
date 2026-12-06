@@ -90,6 +90,17 @@ _PAT = {
 }
 
 
+def ip_confidence(ip):
+    """Dotted quads in memory are often not addresses. Nothing is dropped: low-confidence hits stay visible with why."""
+    if ip.startswith(("2.5.", "1.3.6.", "1.2.840.")):
+        return {"confidence": "low", "why": "X.509/ASN.1 OID 형태"}
+    a, b, c, d = map(int, ip.split("."))
+    if c == 0 and d == 0 and a < 10:
+        return {"confidence": "low", "why": "버전 문자열 형태(x.y.0.0)"}
+    return {"confidence": "high", "why": "사설" if a == 10 or (a == 192 and b == 168) or (a == 172 and 16 <= b < 32)
+            else "루프백" if a == 127 else "공인"}
+
+
 def ioc_scan(dump, chunk=16 << 20, top=50, progress=None):
     """Stream the dump (bounded memory) and count URL/IP/e-mail strings and embedded PE headers."""
     import os
@@ -114,10 +125,8 @@ def ioc_scan(dump, chunk=16 << 20, top=50, progress=None):
                         counts[k]["PE"] += 1
                     else:
                         v = m.group().decode("latin-1")
-                        # shortcut: drops version strings (x.y.0.0) and X.509/ASN.1 OID arcs (2.5.29.x, 1.3.6.x);
-                        # a real IP can be lost if it ends in .0.0 — revisit if an analyst reports one
-                        if k == "ipv4" and (v.startswith(("0.", "255.", "2.5.", "1.3.6.")) or v.endswith(".0.0")):
-                            continue
+                        if k == "ipv4" and v.startswith(("0.", "255.")):
+                            continue  # not a host address
                         counts[k][v] += 1
             if not buf:
                 break
@@ -125,6 +134,8 @@ def ioc_scan(dump, chunk=16 << 20, top=50, progress=None):
             off += len(buf)
             if progress:
                 progress(off / size)
-    return {"urls": counts["url"].most_common(top), "ipv4": counts["ipv4"].most_common(top),
+    ips = [{"ip": ip, "n": n, **ip_confidence(ip)} for ip, n in counts["ipv4"].most_common(top * 4)]
+    return {"urls": counts["url"].most_common(top), "ipv4": [x for x in ips if x["confidence"] == "high"][:top],
+            "ipv4_low": [x for x in ips if x["confidence"] == "low"][:top],
             "emails": counts["email"].most_common(top), "pe_headers": counts["pe_header"]["PE"],
             "pe_offsets": pe_offsets[:100], "scanned": size}

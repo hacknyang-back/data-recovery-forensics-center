@@ -88,6 +88,32 @@ def ddrescue_image(src, dest, timeout=86400):
     return parse_ddrescue_map(mapf.read_text()), cmds, str(mapf)
 
 
+def ewf_acquire(src, dest_base, case_number="", examiner="DFC", description="", timeout=86400):
+    """Read-only acquisition of an image file or device into EnCase 6 E01 (deflate), with MD5+SHA-1 stored inside.
+    Returns (e01_path, ewfacquire stdout, cmd)."""
+    exe = require("ewf_tools")["path"]
+    Path(dest_base).parent.mkdir(parents=True, exist_ok=True)
+    cmd = [exe, "-u", "-t", str(dest_base), "-f", "encase6", "-c", "deflate:fast", "-d", "sha1", "-S", "1.9GiB",
+           "-C", case_number or "-", "-D", description or "-", "-e", examiner, "-E", "-", "-N", "-", "-m", "fixed",
+           "-M", "logical", "-b", "64", "-g", "64", str(src)]
+    r = run(cmd, timeout=timeout)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout)[-400:])
+    return str(dest_base) + ".E01", r.stdout, cmd
+
+
+def ewf_verify(e01):
+    """ewfverify recomputes the media hash and compares it to the hash stored at acquisition time."""
+    exe = str(Path(require("ewf_tools")["path"]).with_name("ewfverify"))
+    cmd = [exe, "-q", "-d", "sha1", str(e01)]
+    r = run(cmd, timeout=86400)
+    out = r.stdout + r.stderr
+    md5 = re.search(r"MD5 hash (?:stored|calculated) in file:\s+([0-9a-f]{32})", out)
+    calc = re.search(r"MD5 hash calculated over data:\s+([0-9a-f]{32})", out)
+    return {"ok": r.returncode == 0 and "SUCCESS" in out, "md5_stored": md5 and md5.group(1),
+            "md5_calculated": calc and calc.group(1), "output": out[-1500:]}, cmd
+
+
 def parse_ddrescue_map(text):
     """ddrescue mapfile -> [[start, end, status]] with DFC status letters (+ ok, B bad, ? untried, - failed)."""
     rows = []

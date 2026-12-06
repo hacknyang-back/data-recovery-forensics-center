@@ -123,11 +123,16 @@ def prefetch(path):
     f = pyscca.file()
     f.open(str(path))
     try:
-        runs = [_d(f.get_last_run_time(i)) for i in range(8)]
+        runs = []
+        for i in range(8):  # v17/v23 (XP/Vista/7) store 1 last-run time, v26/v30 (8/10) store 8
+            try:
+                runs.append(_d(f.get_last_run_time(i)))
+            except OSError:
+                break
         return {"executable": f.executable_filename, "run_count": f.run_count, "hash": f"{f.prefetch_hash:08X}",
                 "format_version": f.format_version, "last_runs": [r for r in runs if r],
                 "files": [f.get_filename(i) for i in range(f.number_of_filenames)][:500],
-                "volumes": [v.device_path for v in f.volumes]}
+                "volumes": [{"device": v.device_path, "serial": f"{v.serial_number:08X}"} for v in f.volumes]}
     finally:
         f.close()
 

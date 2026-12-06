@@ -42,6 +42,7 @@ ops:
       www-data:x:33:
   - op: add
     path: var/log/auth.log
+    at: 1735788000  # 2025-01-02 03:20 UTC, after the last line (03:13:30)
     content: |
       Jan  2 03:10:01 web01 sshd[2101]: Failed password for invalid user admin from 198.51.100.23 port 40122 ssh2
       Jan  2 03:10:03 web01 sshd[2101]: Failed password for invalid user admin from 198.51.100.23 port 40122 ssh2

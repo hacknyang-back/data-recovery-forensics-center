@@ -1,5 +1,6 @@
 """Artifact parsers checked against real public samples (skipped if not fetched) and generated labs with known truth."""
 import json
+import time
 import subprocess
 from pathlib import Path
 
@@ -56,7 +57,8 @@ def test_windows_lab(labs):
 
 
 def test_linux_server_lab(labs):
-    r = linux.analyze(labs["lab-linux-server"], OFF, year=2025)
+    r = linux.analyze(labs["lab-linux-server"], OFF)  # year inferred from auth.log mtime, no hint
+    assert r["auth"][0]["ts"] == 1735787401 and "mtime" in r["assumptions"][0]
     acc = {a["user"]: a["flags"] for a in r["accounts"]}
     assert "UID 0 백도어 계정 의심" in acc["sysupd"] and acc["root"] == []
     bf = r["brute_force"][0]
@@ -105,7 +107,72 @@ def test_ioc_scan_window_boundary(tmp_path):
     assert r["urls"] == [(url.decode(), 1)]
 
 
-def test_ioc_ip_noise_filtered(tmp_path):
+def test_ioc_ip_confidence(tmp_path):
     p = tmp_path / "m.bin"
-    p.write_bytes(b" 6.0.0.0 2.5.29.17 1.3.6.1 198.51.100.7 ")
-    assert memory.ioc_scan(p)["ipv4"] == [("198.51.100.7", 1)]
+    p.write_bytes(b" 6.0.0.0 2.5.29.17 1.3.6.1 198.51.100.7 10.20.0.0 ")
+    r = memory.ioc_scan(p)
+    assert [x["ip"] for x in r["ipv4"]] == ["198.51.100.7", "10.20.0.0"]  # real network address kept
+    assert {x["ip"] for x in r["ipv4_low"]} == {"6.0.0.0", "2.5.29.17", "1.3.6.1"}
+
+
+def test_syslog_year_rollover():
+    import calendar
+    text = ("Dec 31 23:59:58 h sshd[1]: Accepted password for a from 10.0.0.1 port 1 ssh2\n"
+            "Jan  1 00:00:02 h sshd[2]: Accepted password for b from 10.0.0.1 port 2 ssh2\n")
+    ev, how = linux.auth_events(text, anchor_ts=calendar.timegm((2026, 1, 3, 0, 0, 0)))
+    assert [time.gmtime(e["ts"]).tm_year for e in ev] == [2025, 2026] and "mtime" in how
+    ev, _ = linux.auth_events(text, year=2030)  # analyst override, no anchor
+    assert [time.gmtime(e["ts"]).tm_year for e in ev] == [2029, 2030]
+
+
+PLASO_PF = {  # expected values from plaso tests/parsers/winprefetch.py (independent implementation)
+    "CMD.EXE-087B4001.pf": ("CMD.EXE", "087B4001", "24CB074B", 1362910309.28125),
+    "PING.EXE-B29F6629.pf": ("PING.EXE", "B29F6629", "AC036525", 1333738855.9329556, 14),
+    "WUAUCLT.EXE-830BCC14.pf": ("WUAUCLT.EXE", "830BCC14", "AC036525", 1331846259.8079963, 25),
+    "NOTEPAD.EXE-D8414F97.pf": ("NOTEPAD.EXE", "D8414F97", None, None, 2),  # Win10 MAM-compressed
+}
+
+
+@pytest.mark.parametrize("name", list(PLASO_PF))
+def test_prefetch_matches_plaso(name):
+    exp = PLASO_PF[name]
+    r = windows.prefetch(need(name))
+    assert (r["executable"], r["hash"]) == exp[:2]
+    if exp[2]:
+        assert r["volumes"][0]["serial"] == exp[2] and abs(r["last_runs"][0] - exp[3]) < 1e-5
+    if len(exp) > 4:
+        assert r["run_count"] == exp[4]
+
+
+def test_lnk_matches_plaso():
+    r = windows.lnk(need("NeroInfoTool.lnk"))
+    assert r["local_path"] == "C:\\Program Files (x86)\\Nero\\Nero 9\\Nero InfoTool\\InfoTool.exe"
+    assert (r["target_size"], r["drive_serial"], r["target_created"]) == (4635160, 0x70ECFA33, 1244232800.0)
+
+
+def test_e01_external_matches_tsk_cli():
+    from dfc import engines
+    p = need("plaso-image.E01")
+    if not engines.detect("tsk_cli")["available"]:
+        pytest.skip("fls not available")
+    img = disk.open_image(p)
+    fs = pytsk3.FS_Info(img, offset=0)
+    mine = sorted(path.lstrip("/") for path, f in disk.walk(fs) if f.info.meta)
+    out = engines.run([engines.which("fls"), "-r", "-p", "-u", str(p)], timeout=60).stdout
+    theirs = sorted(l.split("\t", 1)[1] for l in out.splitlines() if "\t" in l and "$OrphanFiles" not in l)
+    assert set(theirs) <= set(mine) and len(theirs) > 3
+
+
+def test_e01_roundtrip_identical(tmp_path, labs):
+    from dfc import engines
+    from dfc.engines import adapters
+    if not engines.detect("ewf_tools")["available"]:
+        pytest.skip("ewf-tools not available")
+    raw = next(tmp_path.parent.glob("labs*/lab-windows-user.img"))
+    e01, _, _ = adapters.ewf_acquire(raw, tmp_path / "w")
+    v, _ = adapters.ewf_verify(e01)
+    assert v["ok"] and v["md5_stored"] == disk.hash_file(raw)["md5"]
+    a, b = disk.open_image(raw), disk.open_image(e01)
+    g = lambda i: [(d["path"], d["grade"]) for d in disk.deleted_with_recoverability(i, OFF)]
+    assert g(a) == g(b) and disk.read_file(a, OFF, g(a) and disk.deleted_with_recoverability(a, OFF)[0]["inode"]) == \
+        disk.read_file(b, OFF, disk.deleted_with_recoverability(b, OFF)[0]["inode"])

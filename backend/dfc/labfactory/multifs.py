@@ -161,7 +161,9 @@ def build(recipe, gens, out_dir):
         b = Builder(fs_kind, part, recipe.get("size_mb", 32), recipe.get("label", "DFCLAB"), rng, ts)
         files, log = {}, []
         for op in recipe["ops"]:
-            ts += rng.randrange(60, 7200)
+            ts += rng.randrange(60, 7200)  # always consumed, so pinning one op never changes the others
+            if "at" in op:  # pin the clock for this op (e.g. a log's mtime must follow its last line)
+                ts = int(op["at"])
             b.ts = ts
             kind = op["op"]
             if kind == "mkdir":

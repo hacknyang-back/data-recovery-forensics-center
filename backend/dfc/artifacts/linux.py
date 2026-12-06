@@ -62,23 +62,53 @@ _ISO = re.compile(r"^(?P<ts>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:[+-]\d\d:
 _MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 
 
-def _syslog_ts(m, year):
-    if "ts" in m.groupdict() and m.group("ts"):
-        import datetime as dt
-        s = m.group("ts").replace("Z", "+00:00")
-        return dt.datetime.fromisoformat(s).timestamp()
+def _iso_ts(s):
+    import datetime as dt
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+
+
+def syslog_years(stamps, anchor_ts=None, year=None):
+    """Assign years to year-less syslog stamps [(month, day, h, m, s)].
+    Anchor = the log file's mtime (its last write): the last line belongs to that year, and walking backwards
+    every time the month *increases* (Dec seen before Jan) we crossed a New Year. Without an anchor the given
+    year is used for the last line. Returns (years, method)."""
     import calendar
-    h, mi, se = map(int, m.group("t").split(":"))
-    # classic syslog has no year/zone: assume the given year and UTC (shown as an assumption in the UI)
-    return calendar.timegm((year, _MONTHS[m.group("mon")], int(m.group("day")), h, mi, se))
+    if not stamps:
+        return [], "none"
+    if anchor_ts:
+        a = time.gmtime(anchor_ts)
+        y = a.tm_year
+        last = stamps[-1]
+        if (last[0], last[1]) > (a.tm_mon, a.tm_mday):  # a line "after" the mtime date must be from last year
+            y -= 1
+        method = f"파일 mtime({time.strftime('%Y-%m-%d', a)}) 기준 역방향 연도 추정"
+    else:
+        y = year or time.gmtime().tm_year
+        method = f"mtime 없음: 마지막 줄을 {y}년으로 가정"
+    years = [0] * len(stamps)
+    for k in range(len(stamps) - 1, -1, -1):
+        if k < len(stamps) - 1 and stamps[k][0] > stamps[k + 1][0]:
+            y -= 1  # month went up when reading backwards -> previous year
+        years[k] = y
+    return years, method
 
 
-def auth_events(text, year):
-    ev = []
+def auth_events(text, year=None, anchor_ts=None):
+    """Returns (events, assumption). ISO-8601 lines (rsyslog high-precision) carry their own year and zone."""
+    import calendar
+    parsed = []
     for line in text.splitlines():
         m = _ISO.match(line) or _SYSLOG.match(line)
-        if not m:
-            continue
+        if m:
+            parsed.append((line, m))
+    classic = [(i, m) for i, (_, m) in enumerate(parsed) if not m.groupdict().get("ts")]
+    stamps = [(_MONTHS[m.group("mon")], int(m.group("day")), *map(int, m.group("t").split(":"))) for _, m in classic]
+    years, method = syslog_years(stamps, anchor_ts, year)
+    ts = {}
+    for (i, _), st, y in zip(classic, stamps, years):
+        ts[i] = calendar.timegm((y, *st))  # zone unknown in classic syslog: treated as UTC (stated)
+    ev = []
+    for i, (line, m) in enumerate(parsed):
         msg, prog = m.group("msg"), m.group("prog").strip()
         kind = None
         if r := re.search(r"Accepted (\w+) for (\S+) from (\S+) port (\d+)", msg):
@@ -93,8 +123,9 @@ def auth_events(text, year):
         elif r := re.search(r"session opened for user (\S+)", msg):
             kind = {"type": "session.open", "user": r.group(1).split("(")[0]}
         if kind:
-            ev.append({"ts": _syslog_ts(m, year), "prog": prog, "raw": line, **kind})
-    return ev
+            t = ts[i] if i in ts else _iso_ts(m.group("ts"))
+            ev.append({"ts": t, "prog": prog, "raw": line, "year_inferred": i in ts, **kind})
+    return ev, (method if classic else None)
 
 
 def brute_force(events, threshold=5):
@@ -177,12 +208,15 @@ def _utc(s):
 
 def analyze(img, offset, year=None):
     fs = pytsk3.FS_Info(img, offset=offset)
-    year = year or time.gmtime().tm_year
-    auth = []
-    for name in ("auth.log", "auth.log.1", "secure"):
+    auth, assumptions = [], []
+    for name in ("auth.log.1", "auth.log", "secure"):
         t = read_path(fs, f"/var/log/{name}")
         if t:
-            auth += auth_events(t.decode(errors="replace"), year)
+            mtime = fs.open(f"/var/log/{name}").info.meta.mtime
+            ev, how = auth_events(t.decode(errors="replace"), year, anchor_ts=None if year else mtime)
+            auth += ev
+            if how:
+                assumptions.append(f"/var/log/{name}: {how}; 시간대 정보 없음 → UTC로 표시")
     auth.sort(key=lambda e: e["ts"])
     journals = []
     for d in list_dir(fs, "/var/log/journal"):
@@ -197,7 +231,7 @@ def analyze(img, offset, year=None):
     return {"hostname": host, "os_release": (read_path(fs, "/etc/os-release") or b"").decode(errors="replace")[:400],
             "accounts": accounts(fs), "auth": auth, "brute_force": brute_force(auth),
             "persistence": persistence(fs), "history": shell_history(fs), "packages": dpkg_log(fs),
-            "journal": journals, "assumptions": [f"syslog 형식 로그는 연도·시간대가 없어 {year}년, UTC로 가정"]}
+            "journal": journals, "assumptions": assumptions}
 
 
 # ---------------- systemd journal (format: systemd/docs JOURNAL_FILE_FORMAT.md) ----------------
