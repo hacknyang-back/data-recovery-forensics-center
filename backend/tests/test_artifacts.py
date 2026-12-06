@@ -176,3 +176,21 @@ def test_e01_roundtrip_identical(tmp_path, labs):
     g = lambda i: [(d["path"], d["grade"]) for d in disk.deleted_with_recoverability(i, OFF)]
     assert g(a) == g(b) and disk.read_file(a, OFF, g(a) and disk.deleted_with_recoverability(a, OFF)[0]["inode"]) == \
         disk.read_file(b, OFF, disk.deleted_with_recoverability(b, OFF)[0]["inode"])
+
+
+@pytest.mark.parametrize("name,kind", [("NeroInfoTool.lnk", "lnk"), ("CMD.EXE-087B4001.pf", "prefetch")])
+def test_standalone_windows_artifact_evidence(name, kind):
+    """A bare LNK / Prefetch file registered as evidence is recognised and parsed by the artifacts job."""
+    from dfc import jobs, services
+    p = need(name)
+    assert disk.image_kind(p) == kind
+    cid = services.create_case("standalone " + name, "")
+    eid, _ = services.add_evidence(cid, p, label=name)
+    j = jobs.wait(jobs.submit("artifacts", {"evidence_id": eid}, case_id=cid), timeout=120)
+    assert j["status"] == "done", j
+    w = j["result"]["partitions"][0]["windows"]
+    assert len(w[kind]) == 1
+    if kind == "lnk":
+        assert w["lnk"][0]["target_size"] == 4635160
+    else:
+        assert w["prefetch"][0]["executable"] == "CMD.EXE" and w["prefetch"][0]["last_runs"]

@@ -26,7 +26,11 @@ Read first: `docs/PROJECT_STATUS.md` (what is done / next), `docs/ARCHITECTURE.m
   System installs need an admin: `docs/ADMIN_INSTALL.md`.
 - `content/` YAML: concepts, features, visuals, practice, scenarios, assessment, glossary, easy, labs.
   Every item has `id` + `links`; backlinks are computed. `tests/test_api.py` asserts no broken links.
-- `frontend/` Vite + React + TS, no router/UI libs. Pages in `src/pages`. Build → `frontend/dist`, served by API.
+- `frontend/` Vite + React + TS, no router/UI libs. Design system in `docs/DESIGN.md` (cat "루페", amber/slate, dark
+  "lens" panels in both themes). `src/areas.ts` = one registry for nav/palette/honest status (keep in sync with
+  PROJECT_STATUS); `src/ui.tsx` kit (Page, Panel, Lens, Split, VTable, Drawer…), `src/viz.tsx` (BlockMap, PartitionBar,
+  HexView, SectorMap), `src/brand/` (Cat, Icons), `src/styles/` (tokens + app css). Pages: Bench, CaseViews, Recovery,
+  Analysis, Artifacts, Edu, Visual, Engines. Build → `frontend/dist`, served by API (index.html no-cache).
 
 ## Workflow
 `scripts/test.sh` before committing. Update `docs/PROJECT_STATUS.md` + `docs/TEST_REPORT.md` when status changes.

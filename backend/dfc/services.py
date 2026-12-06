@@ -295,6 +295,15 @@ def _artifacts(params, ctx):
                 f"{x['fields'].get('MESSAGE', '')}"[:300], src) for x in ents]
         prov = {"engine": "DFC journal parser", "version": config.VERSION, "command": "parse journal objects",
                 "input_sha256": e["sha256"]}
+    elif kind in ("lnk", "prefetch"):  # a standalone Windows artifact file, same result shape as a disk image
+        r = {"path": e["label"], **(windows.lnk(e["path"]) if kind == "lnk" else windows.prefetch(e["path"]))}
+        w = {"hives": [], "evtx": [], "lnk": [], "prefetch": [], "recycle": []}
+        w[kind].append(r)
+        res["partitions"] = [{"fs": kind, "offset": 0, "windows": w, "timestomp": []}]
+        if kind == "prefetch":
+            ev += [(ts, "windows", "prefetch.run", f"{r['executable']} (run count {r['run_count']})", src) for ts in r["last_runs"]]
+        prov = engines.provenance("pylnk" if kind == "lnk" else "pyscca", f"{'pylnk' if kind == 'lnk' else 'pyscca'} open {e['path']}",
+                                  e["sha256"])
     elif kind == "sqlite":
         from pathlib import Path as _P
         res["browser"] = [browser.parse_history(_P(e["path"]).read_bytes(), e["path"])]

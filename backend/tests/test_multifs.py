@@ -123,3 +123,9 @@ def test_blockmap_matches_grades(tmp_path):
     assert tot["A"] == want_a > 0
     if engines.detect("tsk_cli")["available"]:
         assert m["source"].startswith("TSK blkls") and tot["meta"] > 0
+    # zoomed to the used extent: same deleted/live counts, finer cells
+    z = disk.block_map(img, 2048 * 512, 128, img_path, start=0, end=m["used_end"])
+    zt = {c: sum(cell[i] for cell in z["cells"]) for i, c in enumerate(z["classes"])}
+    assert z["block_count"] == m["used_end"] and z["blocks_per_cell"] <= m["blocks_per_cell"]
+    assert sum(zt.values()) - zt["overwritten"] == z["block_count"]
+    assert zt["A"] == tot["A"] and zt["file"] == tot["file"]

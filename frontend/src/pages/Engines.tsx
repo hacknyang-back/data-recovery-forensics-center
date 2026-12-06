@@ -1,19 +1,29 @@
-import { fmtBytes, useApi, useT } from "../lib";
+import { Icon } from "../brand/Icons";
+import { fmtBytes, useEngines, useT } from "../lib";
+import { Page, Panel, Stat } from "../ui";
 
 export default function EnginesPage() {
   const { t } = useT();
-  const { data } = useApi<any>("/api/system");
-  if (!data) return null;
+  const { list, sys } = useEngines();
+  if (!sys) return null;
+  const avail = list.filter((e) => e.available);
   return (
-    <>
-      <h1>{t("엔진 상태", "Engines")}</h1>
-      <p className="sub">{t("자동 감지한 엔진·버전·라이선스입니다. 없는 엔진은 숨기지 않고 설치 방법을 보여주며, 나머지 기능은 그대로 동작합니다.",
-        "Detected engines, versions and licenses. Missing ones show how to install; everything else keeps working.")}</p>
-      <p>{t("데이터 위치", "Data dir")}: <span className="mono">{data.data_dir}</span> · {t("여유 공간", "Free")} {fmtBytes(data.disk.free)} / {fmtBytes(data.disk.total)}</p>
-      <div className="panel tight"><table className="t"><thead><tr><th>{t("엔진", "Engine")}</th><th>{t("상태", "Status")}</th><th>{t("버전 / 설치", "Version / install")}</th><th>{t("라이선스·통합 방식", "License & integration")}</th><th>{t("쓰는 기능", "Used by")}</th></tr></thead>
-        <tbody>{data.engines.map((e: any) => <tr key={e.id}><td>{e.name}</td>
-          <td>{e.available ? <span className="pill ok">{t("사용 가능", "available")}</span> : <span className="pill bad">{t("없음", "missing")}</span>}</td>
-          <td className="mono">{e.available ? e.version : e.install}</td><td>{e.license}</td><td>{e.features.join(", ")}</td></tr>)}</tbody></table></div>
-    </>
+    <Page id="engines">
+      <div className="grid4" style={{ marginBottom: 14 }}>
+        <Stat icon="engines" label={t("사용 가능 엔진", "Available engines")} value={`${avail.length} / ${list.length}`} tone="var(--ok)" />
+        <Stat icon="alert" label={t("없는 엔진", "Missing")} value={list.length - avail.length} tone={list.length - avail.length ? "var(--warn)" : undefined} sub={t("해당 기능만 설치 안내 표시", "only those features show install hints")} />
+        <Stat icon="disk" label={t("데이터 여유 공간", "Data free space")} value={fmtBytes(sys.disk.free)} sub={`/ ${fmtBytes(sys.disk.total)}`} />
+        <Stat icon="lock" label={t("동작 모드", "Mode")} value={sys.mode === "read-only" ? t("읽기 전용", "Read-only") : sys.mode} tone="var(--amber)" sub={<span className="mono">{sys.data_dir}</span>} />
+      </div>
+      <Panel flush>
+        <table className="tbl"><thead><tr><th>{t("엔진", "Engine")}</th><th>{t("상태", "Status")}</th><th>{t("버전 / 설치 방법", "Version / how to install")}</th><th>{t("라이선스·통합 방식", "License & integration")}</th><th>{t("쓰는 기능", "Used by")}</th></tr></thead>
+          <tbody>{list.map((e) => <tr key={e.id}><td><b>{e.name}</b></td>
+            <td>{e.available ? <span className="chip ok"><Icon name="check" />{t("사용 가능", "available")}</span> : <span className="chip warn"><Icon name="alert" />{t("없음", "missing")}</span>}</td>
+            <td className="mono small">{e.available ? e.version : e.install}</td><td className="small">{e.license}</td>
+            <td><div className="row" style={{ gap: 4 }}>{e.features.map((f: string) => <a key={f} className="chip outline" href={`#/pro/${f}`}>{f}</a>)}</div></td></tr>)}</tbody></table>
+      </Panel>
+      <p className="muted small" style={{ marginTop: 12 }}>{t("관리자 권한이 필요한 설치는 docs/ADMIN_INSTALL.md에 정리되어 있습니다. 사용자 권한 엔진은 scripts/fetch-tools.sh로 tools/root에 받습니다.",
+        "Installs that need admin rights are listed in docs/ADMIN_INSTALL.md. User-level engines are fetched into tools/root by scripts/fetch-tools.sh.")}</p>
+    </Page>
   );
 }

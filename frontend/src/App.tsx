@@ -1,132 +1,205 @@
-import { useEffect, useMemo, useState } from "react";
-import { useHash, useSt, useT, useApi } from "./lib";
-import Dashboard from "./pages/Dashboard";
-import { CasePage, CasesPage, EvidencePage, ReportsPage } from "./pages/Cases";
-import { CarvingPage, DeletedPage, DiskPage, HexPage, ImagingPage, MediaPage, PartitionPage } from "./pages/Disk";
-import { NetworkPage, PlannedPage, TimelinePage } from "./pages/Analysis";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AREAS, GROUPS, area, areaHref } from "./areas";
+import { Cat } from "./brand/Cat";
+import { Icon } from "./brand/Icons";
+import { api, fmtBytes, fmtDur, JOB_NAMES, STATUS_NAMES, useApi, useCase, useHash, useJob, useSt, useT } from "./lib";
+import Bench from "./pages/Bench";
+import { CasePage, CasesPage, EvidencePage, ReportsPage } from "./pages/CaseViews";
+import { CarvingPage, DeletedPage, DiskPage, HexPage, ImagingPage, MediaPage, PartitionPage } from "./pages/Recovery";
+import { NetworkPage, TimelinePage } from "./pages/Analysis";
 import { LinuxPage, MemoryPage, MetadataPage, WindowsPage } from "./pages/Artifacts";
 import { AssessmentPage, EasyPage, InvestigationPage, LearnPage, PracticePage } from "./pages/Edu";
 import VisualPage from "./pages/Visual";
 import EnginesPage from "./pages/Engines";
 
-// Honest status per area, mirrors docs/PROJECT_STATUS.md (검증 = verified with real engine & lab data).
-const PRO: [string, string, string, string, string][] = [
-  ["01", "disk", "디스크 탐색기", "Disk Explorer", "검증"], ["02", "deleted", "삭제 파일 복구", "Deleted Recovery", "검증"],
-  ["03", "partition", "파티션 복구", "Partition Recovery", "검증"], ["04", "carving", "파일 카빙", "File Carving", "검증"],
-  ["05", "media", "미디어 복구", "Media Recovery", "구현"], ["06", "imaging", "디스크 이미징", "Disk Imaging", "검증"],
-  ["07", "hex", "Hex·섹터 뷰어", "Hex & Sector", "검증"], ["08", "memory", "메모리 포렌식", "Memory", "검증"],
-  ["09", "windows", "Windows 포렌식", "Windows", "검증"], ["10", "linux", "Linux 포렌식", "Linux", "검증"],
-  ["11", "network", "네트워크 포렌식", "Network", "검증"], ["12", "metadata", "브라우저·메타데이터", "Browser & Metadata", "검증"],
-  ["13", "timeline", "타임라인 분석", "Timeline", "구현"], ["14", "evidence", "증거 센터", "Evidence Center", "검증"],
-  ["15", "reports", "보고서·내보내기", "Reports & Export", "구현"], ["16", "case", "사건 작업공간", "Case Workspace", "구현"],
-];
-const EDU: [string, string, string][] = [
-  ["learn", "Learning Center", "왜 그렇게 되는가"], ["easy", "Easy Center", "실제 작업 안내"],
-  ["visual", "Visual Lab", "내부에서 일어나는 일"], ["practice", "Practice Lab", "정답이 있는 실습"],
-  ["investigation", "Investigation Lab", "사건 해결"], ["assessment", "Skill Assessment", "역량 검증"],
-];
+const PRO: Record<string, any> = { disk: DiskPage, deleted: DeletedPage, partition: PartitionPage, carving: CarvingPage, media: MediaPage,
+  imaging: ImagingPage, hex: HexPage, network: NetworkPage, timeline: TimelinePage, evidence: EvidencePage, reports: ReportsPage, case: CasePage,
+  memory: MemoryPage, windows: WindowsPage, linux: LinuxPage, metadata: MetadataPage };
+const EDU: Record<string, any> = { learn: LearnPage, easy: EasyPage, visual: VisualPage, practice: PracticePage, investigation: InvestigationPage, assessment: AssessmentPage };
 
-function Palette({ close }: { close: () => void }) {
-  const { tt } = useT();
-  const [q, setQ] = useState("");
-  const [i, setI] = useState(0);
-  const { data: concepts } = useApi<any[]>("/api/edu/content?kind=concepts");
-  const items = useMemo(() => [
-    ...PRO.map(([n, r, ko, en]) => ({ label: `${n} ${ko} / ${en}`, href: `#/pro/${r}` })),
-    ...EDU.map(([r, en, ko]) => ({ label: `${en} — ${ko}`, href: `#/edu/${r}` })),
-    { label: "사건 목록 / Cases", href: "#/cases" }, { label: "엔진 상태 / Engines", href: "#/engines" },
-    ...(concepts ?? []).map((c) => ({ label: `개념: ${tt(c.title)}`, href: `#/edu/learn/${c.id}` })),
-  ].filter((x) => x.label.toLowerCase().includes(q.toLowerCase())), [q, concepts]);
-  const go = (h: string) => { location.hash = h.slice(1); close(); };
-  return (
-    <div className="palette" onClick={close}>
-      <div className="box" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Command palette">
-        <input autoFocus placeholder="이동할 기능·개념 검색 (Esc 닫기)" value={q} onChange={(e) => { setQ(e.target.value); setI(0); }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") close();
-            if (e.key === "ArrowDown") setI(Math.min(i + 1, items.length - 1));
-            if (e.key === "ArrowUp") setI(Math.max(i - 1, 0));
-            if (e.key === "Enter" && items[i]) go(items[i].href);
-          }} />
-        <div style={{ maxHeight: 360, overflow: "auto" }}>
-          {items.slice(0, 40).map((x, k) => <a key={x.href} href={x.href} className={k === i ? "on" : ""} onClick={close}>{x.label}</a>)}
-        </div>
-      </div>
-    </div>
-  );
+function routeId(parts: string[]) {
+  if (parts[0] === "pro" || parts[0] === "edu") return parts[1];
+  if (parts[0] === "cases") return "cases";
+  if (parts[0] === "engines") return "engines";
+  return "bench";
 }
 
 export default function App() {
   const h = useHash();
   const st = useSt();
-  const { t } = useT();
+  const { t, lang } = useT();
   const [pal, setPal] = useState(false);
-  const [navOpen, setNavOpen] = useState(false);
+  const [nav, setNav] = useState(false);
   useEffect(() => {
-    const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key === "k") { e.preventDefault(); setPal((p) => !p); } };
-    addEventListener("keydown", f);
-    return () => removeEventListener("keydown", f);
+    const f = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPal((p) => !p); }
+      if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)) { e.preventDefault(); setPal(true); }
+    };
+    addEventListener("keydown", f); return () => removeEventListener("keydown", f);
   }, []);
-  useEffect(() => setNavOpen(false), [h]);
+  useEffect(() => { setNav(false); document.querySelector("main")?.scrollTo(0, 0); }, [h]);
   const parts = h.split("/").filter(Boolean);
+  const id = routeId(parts);
+  const cur = area(id);
   const page = (() => {
-    if (parts[0] === "pro") {
-      const id = parts[1];
-      const m: Record<string, any> = { disk: DiskPage, deleted: DeletedPage, partition: PartitionPage, carving: CarvingPage,
-        media: MediaPage, imaging: ImagingPage, hex: HexPage, network: NetworkPage, timeline: TimelinePage,
-        evidence: EvidencePage, reports: ReportsPage, case: CasePage,
-        memory: MemoryPage, windows: WindowsPage, linux: LinuxPage, metadata: MetadataPage };
-      const P = m[id];
-      if (P) return <P />;
-      const row = PRO.find((p) => p[1] === id);
-      return <PlannedPage no={row?.[0]} title={row ? t(row[2], row[3]) : id} id={id} />;
-    }
-    if (parts[0] === "edu") {
-      const m: Record<string, any> = { learn: LearnPage, easy: EasyPage, visual: VisualPage, practice: PracticePage,
-        investigation: InvestigationPage, assessment: AssessmentPage };
-      const P = m[parts[1]];
-      return P ? <P id={parts[2]} /> : null;
-    }
+    if (parts[0] === "pro" && PRO[parts[1]]) { const P = PRO[parts[1]]; return <P key={parts[1]} />; }
+    if (parts[0] === "edu" && EDU[parts[1]]) { const P = EDU[parts[1]]; return <P key={h} id={parts[2]} />; }
     if (parts[0] === "cases") return <CasesPage />;
     if (parts[0] === "engines") return <EnginesPage />;
-    return <Dashboard />;
+    return <Bench />;
   })();
-  const on = (p: string) => (h.startsWith(p) ? "on" : "");
+  const group = GROUPS.find((g) => g[0] === cur?.group);
   return (
     <div className="shell">
-      <header className="seal">
-        <button className="menu" aria-label="menu" onClick={() => setNavOpen(!navOpen)}>☰</button>
-        <a href="#/" className="brand" style={{ color: "inherit", textDecoration: "none" }}>HackNyang DFC</a>
-        <span className="stamp" title={t("모든 분석은 원본을 읽기 전용으로 엽니다", "All analysis opens evidence read-only")}>
-          {t("읽기 전용 · 원본 보호", "Read-only · evidence protected")}
-        </span>
+      <aside className={`side ${nav ? "open" : ""}`} aria-label={t("주 메뉴", "Main menu")}>
+        <a className="brand" href="#/"><Cat /><span><b>HackNyang <em>DFC</em></b><small>Data Recovery &amp; Digital Forensics Center</small></span></a>
+        <div className="tiles">
+          <a className={`tile ${id === "easy" ? "on" : ""}`} href="#/edu/easy"><Icon name="easy" /><b>Easy Center</b><small>{t("루페와 함께 복구", "Recover with Loupe")}</small></a>
+          <a className={`tile ${id === "learn" ? "on" : ""}`} href="#/edu/learn"><Icon name="learn" /><b>Learning</b><small>{t("원리와 개념", "How it works")}</small></a>
+        </div>
+        <nav>
+          {GROUPS.map(([g, ko, en]) => <div key={g}>
+            <h4>{lang === "ko" ? ko : en}</h4>
+            {AREAS.filter((a) => a.group === g && !(g === "edu" && ["easy", "learn"].includes(a.id))).map((a) =>
+              <a key={a.id} href={areaHref(a)} className={id === a.id ? "on" : ""} aria-current={id === a.id ? "page" : undefined}>
+                <Icon name={a.icon} />{lang === "ko" ? a.ko : a.en}
+                {a.status === "impl" && <span className="st" title={t("구현됨 · 일부 미검증", "implemented · partly unverified")}>{t("구현", "impl")}</span>}
+                {a.status === "sim" && <span className="st sim">{t("시뮬", "sim")}</span>}
+              </a>)}
+          </div>)}
+        </nav>
+        <div className="foot"><span>v0.3.0</span><span>by HackNyang</span></div>
+      </aside>
+      {nav && <div className="overlay" style={{ zIndex: 55, background: "rgba(5,9,14,.4)" }} onClick={() => setNav(false)} />}
+      <header className="top">
+        <button className="iconbtn menu" aria-label={t("메뉴", "Menu")} onClick={() => setNav(true)}><Icon name="menu" /></button>
+        <div className="crumb">{group && <span>{lang === "ko" ? group[1] : group[2]}</span>}{group && <Icon name="chev" size={13} />}<b>{cur ? (lang === "ko" ? cur.ko : cur.en) : ""}</b></div>
         <span className="spacer" />
-        <button onClick={() => setPal(true)} title="Ctrl+K">{t("이동… Ctrl+K", "Go to… Ctrl+K")}</button>
-        <label className="row" style={{ gap: 4 }}>
-          <input type="checkbox" checked={st.learn} onChange={(e) => st.setLearn(e.target.checked)} />
-          <span>Learn Mode</span>
-        </label>
-        <select aria-label="language" value={st.lang} onChange={(e) => st.setLang(e.target.value as any)}>
-          <option value="ko">한국어</option><option value="en">English</option>
-        </select>
-        <button onClick={() => st.setTheme(st.theme === "dark" ? "light" : "dark")}>{st.theme === "dark" ? "Light" : "Dark"}</button>
+        <Context />
+        <span className="seal" title={t("DFC는 증거를 읽기 전용으로만 엽니다. 결과는 사건 폴더에만 저장되며 원본 장치에는 쓰지 않습니다.", "DFC opens evidence read-only. Results go to the case folder, never to the source device.")}>
+          <Icon name="lock" /><span className="lbl">{t("읽기 전용 · 원본 보호", "Read-only · evidence protected")}</span></span>
+        <button className="search-btn" onClick={() => setPal(true)} aria-label={t("기능·개념 검색", "Search features and concepts")}><Icon name="search" /><span className="lbl">{t("이동·검색", "Go to")}</span><span className="spacer" /><span className="kbd">Ctrl K</span></button>
+        <button className={`iconbtn ${st.learn ? "on" : ""}`} onClick={() => st.setLearn(!st.learn)} aria-pressed={st.learn} title={t("Learn Mode: 화면마다 원리 설명 보기", "Learn Mode: explanations on every screen")}><Icon name="bulb" /></button>
+        <div className="seg" role="radiogroup" aria-label="language"><button className={lang === "ko" ? "on" : ""} onClick={() => st.setLang("ko")}>한</button><button className={lang === "en" ? "on" : ""} onClick={() => st.setLang("en")}>EN</button></div>
+        <button className="iconbtn" onClick={() => st.setTheme(st.theme === "dark" ? "light" : "dark")} aria-label={t("테마 전환", "Toggle theme")}><Icon name={st.theme === "dark" ? "sun" : "moon"} /></button>
       </header>
-      <nav className={`side ${navOpen ? "open" : ""}`} aria-label="main">
-        <a href="#/" className={h === "/" ? "on" : ""}>{t("대시보드", "Dashboard")}</a>
-        <a href="#/cases" className={on("/cases")}>{t("사건", "Cases")}</a>
-        <h4>{t("전문 기능", "Professional")}</h4>
-        {PRO.map(([n, r, ko, en, s]) => (
-          <a key={r} href={`#/pro/${r}`} className={on(`/pro/${r}`)}>
-            <span className="no">{n}</span>{t(ko, en)}<span className="st">{s === "계획" ? t("계획", "planned") : ""}</span>
-          </a>
-        ))}
-        <h4>{t("교육 센터", "Education")}</h4>
-        {EDU.map(([r, en, ko]) => <a key={r} href={`#/edu/${r}`} className={on(`/edu/${r}`)}>{en}<span className="st">{ko}</span></a>)}
-        <h4>{t("시스템", "System")}</h4>
-        <a href="#/engines" className={on("/engines")}>{t("엔진 상태", "Engines")}</a>
-      </nav>
       <main id="main">{page}</main>
+      <Dock />
       {pal && <Palette close={() => setPal(false)} />}
     </div>
   );
+}
+
+/** Case / evidence switcher: the one place that sets what every screen works on. */
+function Context() {
+  const st = useSt();
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const { c, ev } = useCase();
+  const { data: cases } = useApi<any[]>(open ? "/api/cases" : null, [open]);
+  const [peek, setPeek] = useState<number | null>(null);
+  const { data: pc } = useApi<any>(open && (peek ?? st.caseId) ? `/api/cases/${peek ?? st.caseId}` : null, [open, peek]);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const f = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const k = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    addEventListener("mousedown", f); addEventListener("keydown", k);
+    return () => { removeEventListener("mousedown", f); removeEventListener("keydown", k); };
+  }, [open]);
+  return <div ref={ref} style={{ position: "relative", minWidth: 0 }}>
+    <button className="ctx" onClick={() => { setPeek(null); setOpen(!open); }} aria-expanded={open} aria-haspopup="dialog">
+      <Icon name={ev ? "disk" : "cases"} />
+      <span className="ev"><small>{c ? `#${c.id} ${c.name}` : t("사건 없음", "No case")}{c?.kind === "training" ? ` · ${t("교육", "training")}` : ""}</small>
+        <b>{ev ? `${ev.label}` : t("증거를 고르세요", "Pick evidence")}</b></span>
+      {ev && <span className={`chip ${c?.kind === "training" ? "sim" : "real"}`}>{c?.kind === "training" ? t("실습", "lab") : t("실제", "real")}</span>}
+      <Icon name="down" />
+    </button>
+    {open && <div className="ctx-pop" role="dialog" aria-label={t("사건과 증거 선택", "Choose case and evidence")} style={{ right: 0 }}>
+      <div className="col"><h5>{t("사건", "Cases")}</h5>
+        {(cases ?? []).map((x) => <button key={x.id} className={`item ${(peek ?? st.caseId) === x.id ? "on" : ""}`} onClick={() => setPeek(x.id)}>
+          <Icon name="cases" size={16} /><span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>#{x.id} {x.name}</span>
+          {x.kind === "training" && <span className="chip sim">{t("교육", "edu")}</span>}</button>)}
+        <a className="btn ghost small" style={{ margin: 8 }} href="#/cases" onClick={() => setOpen(false)}><Icon name="plus" />{t("새 사건", "New case")}</a>
+      </div>
+      <div className="col"><h5>{t("증거", "Evidence")}</h5>
+        {(pc?.evidence ?? []).map((e: any) => <button key={e.id} className={`item ${st.evId === e.id && st.caseId === pc.id ? "on" : ""}`}
+          onClick={() => { st.setCaseId(pc.id); st.setEvId(e.id); setOpen(false); }}>
+          <Icon name={e.kind === "pcap" ? "network" : e.kind === "memory" ? "memory" : ["evtx", "registry", "lnk", "prefetch"].includes(e.kind) ? "windows" : "disk"} size={16} />
+          <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.label}</span>
+            <small className="muted">{e.kind} · {fmtBytes(e.size)}{e.verify_ok ? " · ✓" : ""}</small></span></button>)}
+        {pc && !pc.evidence.length && <p className="muted small" style={{ padding: 8 }}>{t("증거가 없습니다. 사건 작업공간에서 등록하세요.", "No evidence yet. Add it in the Case Workspace.")}</p>}
+        {pc && <button className="item" onClick={() => { st.setCaseId(pc.id); st.setEvId(null); setOpen(false); location.hash = "/pro/case"; }}><Icon name="workspace" size={16} />{t("이 사건의 작업공간 열기", "Open this case's workspace")}</button>}
+      </div>
+    </div>}
+  </div>;
+}
+
+function Palette({ close }: { close: () => void }) {
+  const { t, tt, lang } = useT();
+  const [q, setQ] = useState("");
+  const [i, setI] = useState(0);
+  const { data: concepts } = useApi<any[]>("/api/edu/content?kind=concepts");
+  const { data: practice } = useApi<any[]>("/api/edu/content?kind=practice");
+  const items = useMemo(() => [
+    ...AREAS.map((a) => ({ label: lang === "ko" ? a.ko : a.en, sub: lang === "ko" ? a.dko : a.den, href: areaHref(a), icon: a.icon })),
+    ...(concepts ?? []).map((c) => ({ label: tt(c.title), sub: t("개념", "Concept"), href: `#/edu/learn/${c.id}`, icon: "learn" })),
+    ...(practice ?? []).map((c) => ({ label: tt(c.title), sub: t("실습", "Practice"), href: `#/edu/practice/${c.id}`, icon: "practice" })),
+  ].filter((x) => (x.label + x.sub).toLowerCase().includes(q.toLowerCase())), [q, concepts, practice, lang]);
+  const go = (href: string) => { location.hash = href.slice(1); close(); };
+  return <div className="overlay" onClick={close}>
+    <div className="palette" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t("명령 팔레트", "Command palette")}>
+      <input autoFocus placeholder={t("기능, 개념, 실습 검색 · ↑↓ 이동 · Enter 열기 · Esc 닫기", "Search features, concepts, labs · ↑↓ · Enter · Esc")} value={q}
+        onChange={(e) => { setQ(e.target.value); setI(0); }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") close();
+          if (e.key === "ArrowDown") { e.preventDefault(); setI(Math.min(i + 1, items.length - 1)); }
+          if (e.key === "ArrowUp") { e.preventDefault(); setI(Math.max(i - 1, 0)); }
+          if (e.key === "Enter" && items[i]) go(items[i].href);
+        }} />
+      <div className="list">{items.slice(0, 50).map((x, k) => <a key={x.href} href={x.href} className={k === i ? "on" : ""} onClick={close} onMouseEnter={() => setI(k)}>
+        <Icon name={x.icon} />{x.label}<small>{x.sub}</small></a>)}
+        {!items.length && <p className="muted" style={{ padding: 12 }}>{t("일치하는 항목이 없습니다.", "Nothing matches.")}</p>}</div>
+    </div>
+  </div>;
+}
+
+/** Job dock: every tracked job with progress, ETA, stop/resume, and a result link — wherever you are. */
+function Dock() {
+  const st = useSt();
+  if (!st.tracked.length) return null;
+  return <div className="dock" aria-live="polite">{st.tracked.map((id) => <DockCard key={id} id={id} />)}</div>;
+}
+
+function DockCard({ id }: { id: number }) {
+  const { t } = useT();
+  const st = useSt();
+  const job = useJob(id);
+  const t0 = useRef<{ p: number; at: number } | null>(null);
+  const [eta, setEta] = useState<number | null>(null);
+  useEffect(() => {
+    if (!job || job.status !== "running") return;
+    const now = Date.now() / 1000, p = job.progress ?? 0;
+    if (!t0.current || p < t0.current.p) t0.current = { p, at: now };
+    const dp = p - t0.current.p, dt = now - t0.current.at;
+    setEta(dp > 0.01 && dt > 1 ? (dt / dp) * (1 - p) : null);
+  }, [job?.progress, job?.status]);
+  useEffect(() => { if (job && ["done", "failed"].includes(job.status)) st.refresh(); }, [job?.status]);
+  useEffect(() => { if (job?.status === "done") { const x = setTimeout(() => st.untrack(id), 12000); return () => clearTimeout(x); } }, [job?.status]);
+  if (!job) return null;
+  const n = JOB_NAMES[job.kind] ?? [job.kind, job.kind];
+  const s = STATUS_NAMES[job.status] ?? [job.status, job.status];
+  const pct = Math.round((job.status === "done" ? 1 : job.progress ?? 0) * 100);
+  return <div className={`card ${job.status}`}>
+    <div className="head">
+      <Icon name={job.status === "done" ? "check" : job.status === "failed" ? "alert" : "refresh"} size={15} />
+      <b>{t(n[0], n[1])} <span className="muted">#{job.id}</span></b>
+      <span className={`chip ${job.status === "done" ? "ok" : job.status === "failed" ? "bad" : job.status === "running" ? "amber" : ""}`}>{t(s[0], s[1])}</span>
+      {job.status === "running" && <button className="iconbtn" style={{ width: 26, height: 26 }} title={t("중지", "Stop")} onClick={() => api(`/api/jobs/${id}/cancel`, { method: "POST" })}><Icon name="stop" size={13} /></button>}
+      {["interrupted", "cancelled", "failed"].includes(job.status) && <button className="iconbtn" style={{ width: 26, height: 26 }} title={t("재개", "Resume")} onClick={() => api(`/api/jobs/${id}/resume`, { method: "POST" })}><Icon name="play" size={13} /></button>}
+      <button className="iconbtn" style={{ width: 26, height: 26 }} title={t("닫기", "Dismiss")} onClick={() => st.untrack(id)}><Icon name="x" size={13} /></button>
+    </div>
+    <div className={`bar ${job.status === "done" ? "ok" : job.status === "failed" ? "bad" : ""}`} style={{ marginTop: 8 }}><i style={{ width: `${pct}%` }} /></div>
+    <div className="meta"><span>{job.message || " "}</span><span className="mono">{pct}%{job.status === "running" && eta ? ` · ${t("남은 시간", "ETA")} ${fmtDur(eta)}` : ""}</span></div>
+  </div>;
 }

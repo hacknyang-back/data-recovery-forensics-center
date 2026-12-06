@@ -54,6 +54,10 @@ def image_kind(path):
         return "sqlite"
     if head.startswith(b"LPKSHHRH"):
         return "journal"
+    if head.startswith(b"L\x00\x00\x00\x01\x14\x02\x00"):  # shell link header + CLSID prefix
+        return "lnk"
+    if head[4:8] == b"SCCA" or head.startswith(b"MAM\x04"):  # Prefetch (plain or Win10 compressed)
+        return "prefetch"
     if str(path).lower().endswith((".mem", ".vmem", ".dmp", ".lime", ".winddramimage", ".mddramimage")) or \
             head[:4] in (b"PAGE", b"PMDM", b"EMiL"):
         return "memory"
@@ -405,17 +409,22 @@ def _compact(blocks):
 MAP_CLASSES = ["meta", "file", "free", "A", "B", "C", "D", "overwritten"]
 
 
-def block_map(img, offset, cells=1024, image_path=None):
+def block_map(img, offset, cells=1024, image_path=None, start=0, end=None):
     """Allocation map of one file system, bucketed into `cells` for drawing.
     Allocation truth comes from TSK `blkls -l -e` when available; data runs of live files mark user data, the rest of
     the allocated blocks is file-system metadata; deleted files are placed with their recoverability grade.
-    Every deleted file keeps its exact runs so the UI can highlight it."""
+    Every deleted file keeps its exact runs so the UI can highlight it.
+    `start`/`end` (block indexes within the file system) zoom the drawn window; `used_end` is where allocation ends."""
     from . import engines
     fs = pytsk3.FS_Info(img, offset=offset)
     bc, bs = int(fs.info.block_count), int(fs.info.block_size)
     first = int(fs.info.first_block)
-    cells = max(1, min(cells, bc))
-    per = -(-bc // cells)
+    lo, hi = max(0, int(start)), min(bc, int(end) if end else bc)
+    if hi <= lo:
+        lo, hi = 0, bc
+    cells = max(1, min(cells, hi - lo))
+    per = -(-(hi - lo) // cells)
+    cells = -(-(hi - lo) // per)
     cls = bytearray(bc)  # 0 unknown/meta, 1 file, 2 free
     source = "file runs only (TSK CLI missing: metadata vs free not distinguished)"
     fls = engines.which("blkls")
@@ -445,21 +454,23 @@ def block_map(img, offset, cells=1024, image_path=None):
             live.append({"path": path, "inode": int(m.addr), "size": int(m.size), "runs": [[a, ln] for a, ln in runs],
                          "system": path.rsplit("/", 1)[-1].startswith("$")})
     counts = [[0] * len(MAP_CLASSES) for _ in range(cells)]
-    for b in range(bc):
-        counts[b // per][{0: 0, 1: 1, 2: 2}[cls[b]]] += 1
+    for b in range(lo, hi):
+        counts[(b - lo) // per][cls[b]] += 1
     deleted = deleted_with_recoverability(img, offset)
     gi = {g: MAP_CLASSES.index(g) for g in "ABCD"}
     for d in deleted:
         for a, ln in d.get("runs", []):
-            for b in range(max(a - first, 0), min(a - first + ln, bc)):
-                c = b // per
+            for b in range(max(a - first, lo), min(a - first + ln, hi)):
+                c = (b - lo) // per
                 if cls[b] == 2:  # still free: the old content is (probably) there
                     counts[c][2] -= 1
                     counts[c][gi[d["grade"]]] += 1
                 else:  # now owned by something else
                     counts[c][MAP_CLASSES.index("overwritten")] += 1
-    return {"fs": FS_NAMES.get(int(fs.info.ftype), "?"), "offset": offset, "block_size": bs, "block_count": bc,
-            "first_block": first, "blocks_per_cell": per, "classes": MAP_CLASSES, "cells": counts,
+    used_end = next((b + 1 for b in range(bc - 1, -1, -1) if cls[b] != 2), 0)
+    return {"fs": FS_NAMES.get(int(fs.info.ftype), "?"), "offset": offset, "block_size": bs, "block_count": hi - lo,
+            "fs_block_count": bc, "window": [lo, hi], "used_end": used_end,
+            "first_block": first + lo, "blocks_per_cell": per, "classes": MAP_CLASSES, "cells": counts,
             "files": live, "deleted": [{k: d[k] for k in ("path", "inode", "size", "grade", "runs", "reasons",
                                                          "deleted", "reallocated", "mtime")} for d in deleted],
             "source": source}

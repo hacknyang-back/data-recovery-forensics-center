@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.0 — 2026-12-06
+- Brand & design system (docs/DESIGN.md): DFC cat "루페" (HackNyang silhouette, slate tabby, loupe-lens visor with
+  moods idle/scan/found/lost/think, amber evidence tag), DFC icon set, Pretendard + JetBrains Mono (bundled),
+  amber/slate tokens, dark "lens" panels in both themes, evidence-tape read-only seal, hand-tuned light/dark.
+- Shell: grouped sidebar with Easy/Learning tiles and honest status tags, breadcrumb, global case/evidence switcher,
+  Ctrl+K palette (features, concepts, labs), Learn Mode, global job dock (progress, ETA, stop/resume).
+- Recovery UX: Disk Lens (partition bar + block allocation map from `blkls`, file runs and grades, hover loupe,
+  click-to-filter, zoom to used extent), three-pane Disk Explorer with inspector, Deleted Recovery with grade filters,
+  meters and map highlight, partition ghosts with TestDisk agreement, carving engine choice + disk positions,
+  media lightbox, imaging engine choice incl. E01 with ewfverify result, Hex jump chips.
+- Forensics UX: Windows tabs (EVTX by event ID, Prefetch/LNK, Recycle Bin, $SI/$FN plot, derived evidence), Linux
+  stats/brute-force cards/inferred-year markers, Memory process tree + IPv4 confidence toggle, Network bipartite
+  graph filtering every table, Timeline swimlanes + brush + activity bursts, Evidence map + custody timeline.
+- Education: concept map, lesson layout, Easy wizards guided by Loupe, Visual Lab challenges, Practice flow
+  understand → practise → verify → **explain** (self-explanation graded by rubric, saved as case finding),
+  Investigation case board with citation chips, Assessment radar.
+- Verification: E01 (ewfacquire/ewfverify round trip + Plaso E01 vs fls), Prefetch/LNK vs Plaso, Deleted screen =
+  engine = icat, block map = grades, syslog year from mtime, IPv4 confidence instead of dropping hits.
+- Backend: `/blockmap` (+ start/end zoom, used_end), standalone `lnk`/`prefetch` evidence kinds, `/api/edu/practice/{id}/explain`,
+  content API no longer exposes scenario answers or rubrics, index.html served no-cache.
+- Requirements changes: none.
+
 ## 0.2.0 — 2026-12-06
 - Multi-FS labs: FAT32/GPT (mtools, sgdisk), NTFS (mkntfs + ntfscp + own MFT delete), ext4 (debugfs), all deterministic
   via libfaketime; new grade classes (resident, metadata_reused, carve_only, lost_fragmented). 12 lab recipes.

@@ -1,10 +1,11 @@
-# Test report — 2026-12-06 (v0.2.0)
+# Test report — 2026-12-06 (v0.3.0)
 
 Environment: Ubuntu 22.04.5 (VMware), 2 vCPU, 3.8 GiB RAM, Python 3.10.12, TSK 4.15.0, TShark 3.6.2,
 PhotoRec/TestDisk 7.1, GNU ddrescue 1.26, Volatility 3 2.28.2.
 
 ## Automated (`scripts/test.sh`)
-- pytest: **35 passed** — core, API, multi-FS (`test_multifs.py`), artifacts (`test_artifacts.py`).
+- pytest: **51 passed** — core, API (incl. answer-leak and self-explanation tests), multi-FS (incl. block map = grades,
+  zoomed window), artifacts (incl. standalone LNK/Prefetch evidence), E01 round trip.
 - Frontend: `tsc --noEmit` clean; production build OK.
 
 ## Verified against real engines / real data
@@ -17,7 +18,12 @@ PhotoRec/TestDisk 7.1, GNU ddrescue 1.26, Volatility 3 2.28.2.
 | PhotoRec, TestDisk, ddrescue on lab images | carved deleted files exact; TestDisk finds wiped partition at the expected LBA; ddrescue image hash identical |
 | Browser parsers | Chrome History / Firefox places.sqlite with real schemas generated in labs; typed flags, downloads, epochs correct |
 | EXIF GPS | built-in parser and ExifTool agree (37.5665, 126.978) |
-| Browser UI check (Playwright) | Linux, Windows, Memory, Browser & Metadata pages render real results; 0 console errors |
+| E01 | ewfacquire → ewfverify (stored MD5 = raw MD5) on NTFS/ext4/FAT32 labs; pyewf stream identical; Plaso image.E01 file list = `fls` |
+| Prefetch / LNK | v17/v23/v30 (Win10 MAM) Prefetch and 2 LNK files from Plaso test data parse to the values Plaso's tests expect |
+| Deleted screen vs engine | recovered bytes = `icat` output on NTFS, FAT32 and the Windows lab |
+| Block map vs grades | grade-A blocks in the map = blocks of grade-A files; class counts sum to the block count (full and zoomed) |
+| syslog year | inferred from file mtime with month rollover; analyst override wins (tests) |
+| IPv4 in memory IOC scan | OID-like / x.y.0.0 hits kept with confidence `low` instead of dropped (test) |
 
 ## Recovery accuracy vs answer manifests (`python -m dfc accuracy`)
 Columns: deleted files · truly recoverable from metadata · metadata recovery byte-exact · metadata outputs matching no
@@ -36,5 +42,12 @@ original (expected for overwritten/fragmented files, which are graded C/B) · DF
 
 ext4 deletion zeroes the extent tree (as the kernel does), so metadata recovery is correctly graded D; content comes
 back only by carving. Grade agreement: **17/17** on all labs with deletions.
+
+## Browser sweep (Playwright, v0.3.0)
+31 routes × ko/en × light/dark × 1440/1024/390 CSS px = **372 page loads, 0 console errors, 0 page-level horizontal
+overflow**; language and theme applied on every load. Open issue: Hex & Sector scrolls horizontally inside the main
+area at 1024 px (101 px) and 390 px (163 px), because the 16-byte hex grid is wider than the column. Engines table and
+the Easy wizard overflow fixed in this round. Visual spot checks: Workbench (ko/light 1440), Deleted Recovery (en/dark 1440,
+map zoomed to used extent).
 
 Not yet measured: E01 sample, images ≥10 GB, real devices (none attached; device paths are read-only), Linux memory.

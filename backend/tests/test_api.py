@@ -109,3 +109,23 @@ def test_artifacts_api(tmp_path):
     assert any(e["type"] == "ssh.login" for e in (ev if isinstance(ev, list) else ev["events"]))
     names = {d["name"] for d in client.get("/api/datasets").json()}
     assert "security.evtx" in names
+
+
+def test_edu_endpoints_never_leak_answers():
+    """Answers, accepted strings and rubrics stay server-side in every content endpoint."""
+    dump = str(c.get("/api/edu/content").json()) + str(c.get("/api/edu/item/p-partition").json()) + \
+        str(c.get("/api/edu/content?kind=scenarios").json()) + str(c.get("/api/edu/assessment").json())
+    for secret in ("'accept'", "'rubric'", "'answer'", "'grading'"):
+        assert secret not in dump, secret
+    assert c.get("/api/edu/item/p-partition").json()["explain"]["q"]
+
+
+def test_practice_self_explanation_graded_and_kept_as_note():
+    cid = c.post("/api/cases", json={"name": "explain test"}).json()["id"]
+    good = c.post("/api/edu/practice/p-partition/explain", json={
+        "text": "부트 섹터의 hidden sectors 값이 2048로 실제 위치와 같았고, MBR 파티션 테이블만 지워졌다", "case_id": cid}).json()
+    assert good["score"] == 1.0 and not good["missing"] and good["model"]
+    weak = c.post("/api/edu/practice/p-partition/explain", json={"text": "그냥 찾았다"}).json()
+    assert weak["score"] == 0 and len(weak["missing"]) == 4
+    notes = c.get(f"/api/cases/{cid}").json()["notes"]
+    assert any(n["kind"] == "explanation" and "2048" in n["body"] for n in notes)

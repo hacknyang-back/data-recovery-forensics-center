@@ -1,91 +1,138 @@
-import { useEffect, useState } from "react";
-import { api, fmtBytes, JobBar, Md, useApi, useJob, useSt, useT } from "../lib";
+import { useEffect, useMemo, useState } from "react";
+import { Cat, type Mood } from "../brand/Cat";
+import { Icon } from "../brand/Icons";
+import { api, fmtBytes, JobBar, Md, useApi, useCase, useJob, useSt, useT } from "../lib";
+import { Empty, Grade, GRADE_TEXT, Lens, Page, Panel, Steps, Tabs } from "../ui";
 
 const ROUTE: Record<string, string> = { concepts: "edu/learn", visuals: "edu/visual", practice: "edu/practice", scenarios: "edu/investigation",
   assessment: "edu/assessment", features: "pro", glossary: "edu/learn", easy: "edu/easy" };
+const FEATURE_ROUTE: Record<string, string> = { "f01-disk-explorer": "disk", "f02-deleted-recovery": "deleted", "f03-partition-recovery": "partition",
+  "f04-carving": "carving", "f05-media-recovery": "media", "f06-imaging": "imaging", "f07-hex": "hex", "f08-memory": "memory", "f09-windows": "windows",
+  "f10-linux": "linux", "f11-network": "network", "f12-browser-meta": "metadata", "f13-timeline": "timeline", "f14-evidence": "evidence", "f15-reports": "reports", "f16-case": "case" };
 export function hrefOf(r: any) {
   if (r.kind === "features") return `#/pro/${r.route ?? FEATURE_ROUTE[r.id] ?? ""}`;
   if (r.kind === "assessment") return "#/edu/assessment";
   return `#/${ROUTE[r.kind]}/${r.id}`;
 }
-const FEATURE_ROUTE: Record<string, string> = { "f01-disk-explorer": "disk", "f02-deleted-recovery": "deleted", "f03-partition-recovery": "partition",
-  "f04-carving": "carving", "f05-media-recovery": "media", "f06-imaging": "imaging", "f07-hex": "hex", "f08-memory": "memory", "f09-windows": "windows",
-  "f10-linux": "linux", "f11-network": "network", "f12-browser-meta": "metadata", "f13-timeline": "timeline", "f14-evidence": "evidence", "f15-reports": "reports", "f16-case": "case" };
-const KIND_LABEL: Record<string, [string, string]> = { concepts: ["개념", "Concept"], features: ["전문 기능", "Feature"], visuals: ["Visual Lab", "Visual Lab"],
-  practice: ["실습", "Practice"], scenarios: ["사건", "Investigation"], assessment: ["평가", "Assessment"], glossary: ["용어", "Term"], easy: ["Easy", "Easy"] };
+const KIND: Record<string, [string, string, string]> = { concepts: ["개념", "Concept", "learn"], features: ["전문 기능", "Feature", "bench"], visuals: ["Visual Lab", "Visual Lab", "visual"],
+  practice: ["실습", "Practice", "practice"], scenarios: ["사건", "Investigation", "investigate"], assessment: ["평가", "Assessment", "assess"], glossary: ["용어", "Term", "tag"], easy: ["Easy", "Easy", "easy"] };
+const LEVEL: [string, string][] = [["입문", "Beginner"], ["중급", "Intermediate"], ["심화", "Advanced"]];
+const Dots = ({ n }: { n: number }) => <span aria-label={`level ${n}`} style={{ letterSpacing: 2, color: "var(--accent-ink)" }}>{"●".repeat(n)}<span style={{ color: "var(--border-strong)" }}>{"●".repeat(3 - n)}</span></span>;
 
 export function Related({ items }: { items: any[] }) {
   const { t, tt } = useT();
   if (!items?.length) return null;
-  return <div className="panel"><h3>{t("관련 학습·기능", "Related")}</h3>
-    {items.map((r) => <p key={r.id} style={{ margin: "3px 0" }}><span className="pill" style={{ marginRight: 6 }}>{t(...KIND_LABEL[r.kind])}</span><a href={hrefOf(r)}>{tt(r.title) || r.id}</a></p>)}</div>;
+  return <Panel title={t("이어서 볼 것", "Keep going")} icon="link">
+    <div style={{ display: "grid", gap: 6 }}>{items.map((r) => <a key={r.id} href={hrefOf(r)} className="row" style={{ textDecoration: "none", color: "inherit", padding: "4px 0" }}>
+      <Icon name={KIND[r.kind]?.[2] ?? "file"} size={16} /><span style={{ flex: 1 }}>{tt(r.title) || r.id}</span><span className={`chip ${r.kind === "visuals" ? "sim" : r.kind === "practice" ? "real" : ""}`}>{t(KIND[r.kind]?.[0] ?? r.kind, KIND[r.kind]?.[1] ?? r.kind)}</span></a>)}</div>
+  </Panel>;
 }
 
+/* ============================================================== Learning Center */
 export function LearnPage({ id }: { id?: string }) {
   const { t, tt } = useT();
   const { data: concepts } = useApi<any[]>("/api/edu/content?kind=concepts");
   const { data: terms } = useApi<any[]>("/api/edu/content?kind=glossary");
   const { data: item } = useApi<any>(id ? `/api/edu/item/${id}` : null, [id]);
+  const { data: prog } = useApi<any>("/api/edu/progress");
   const [q, setQ] = useState("");
+  const seen = useMemo(() => new Set<string>(JSON.parse(localStorage.getItem("dfc.seen") ?? "[]")), [id]);
+  useEffect(() => { if (id && item?.kind === "concepts") { seen.add(id); localStorage.setItem("dfc.seen", JSON.stringify([...seen])); } }, [id, item]);
   if (id && item) {
-    if (item.kind === "glossary") return <><h1>{tt(item.term)}</h1><p>{item.def}</p><Related items={item.related} /></>;
+    if (item.kind === "glossary") return <Page id="learn" title={tt(item.term)} desc={item.def} actions={<a className="btn ghost" href="#/edu/learn"><Icon name="back" />Learning Center</a>}><Related items={item.related} /></Page>;
+    const idx = (concepts ?? []).findIndex((c) => c.id === id);
+    const next = concepts?.[idx + 1];
     return (
-      <>
-        <p><a href="#/edu/learn">← Learning Center</a></p>
-        <h1>{tt(item.title)}</h1>
-        <p className="sub">{t("난이도", "Level")} {"●".repeat(item.level)}{"○".repeat(3 - item.level)}{item.prereq?.length ? <> · {t("선수", "Prereq")}: {item.prereq.map((p: string) => <a key={p} href={`#/edu/learn/${p}`} style={{ marginRight: 6 }}>{tt(concepts?.find((c) => c.id === p)?.title) || p}</a>)}</> : null}</p>
-        <div className="split">
-          <div className="panel"><Md src={item.body} />
-            {item.example && <div className="panel" style={{ background: "var(--paper)" }}><b>{t("실제 바이트", "Real bytes")}</b>: <span className="mono">{item.example.bytes.match(/../g).join(" ")}</span> — {item.example.caption}</div>}
-            {item.misconceptions?.length > 0 && <><h3 style={{ marginTop: 12 }}>{t("흔한 오해", "Common misconceptions")}</h3><ul>{item.misconceptions.map((m: string, i: number) => <li key={i}>{m}</li>)}</ul></>}
+      <Page id="learn" title={tt(item.title)} desc={<span className="row"><Dots n={item.level} /> {t(...LEVEL[item.level - 1])}
+        {item.prereq?.length ? <>· {t("먼저 볼 것", "Before this")}: {item.prereq.map((p: string) => <a key={p} href={`#/edu/learn/${p}`}>{tt(concepts?.find((c) => c.id === p)?.title) || p}</a>)}</> : null}</span>}
+        actions={<a className="btn ghost" href="#/edu/learn"><Icon name="back" />{t("개념 지도", "Concept map")}</a>}>
+        <div className="grid2" style={{ gridTemplateColumns: "minmax(0, 1fr) 340px", alignItems: "start" }}>
+          <div className="stack">
+            <Panel><Md src={item.body} /></Panel>
+            {item.example && <Lens title={t("실제 바이트로 보기", "See it in real bytes")} sub={item.example.caption}>
+              <div className="hexv"><div className="r">{(item.example.bytes.match(/../g) ?? []).map((b: string, i: number) => <span key={i} className={`b f ${i % 16 === 7 ? "g" : ""}`}>{b}</span>)}</div></div>
+            </Lens>}
+            {item.misconceptions?.length > 0 && <Panel title={t("흔한 오해", "Common misconceptions")} icon="alert">
+              {item.misconceptions.map((m: string, i: number) => <div key={i} className="row" style={{ alignItems: "flex-start", padding: "4px 0" }}><span className="chip bad">✕</span><span style={{ flex: 1 }}>{m}</span></div>)}
+            </Panel>}
+            <div className="say"><Cat mood="think" /><div className="bubble">{t("읽기만 하면 금방 잊어요. 오른쪽의 Visual Lab에서 직접 바꿔 보고, Practice Lab에서 실제 이미지로 확인한 뒤, 왜 그런지 자기 말로 설명해 보세요.",
+              "Reading alone fades fast. Change it yourself in a Visual Lab, confirm it on a real image in Practice Lab, then explain why in your own words.")}</div></div>
           </div>
-          <Related items={item.related} />
+          <div className="stack" style={{ position: "sticky", top: 16 }}>
+            <Related items={item.related} />
+            {next && <a className="panel pad" href={`#/edu/learn/${next.id}`} style={{ textDecoration: "none", color: "inherit" }}><span className="muted small">{t("다음 개념", "Next concept")}</span><br /><b>{tt(next.title)}</b></a>}
+          </div>
         </div>
-      </>
+      </Page>
     );
   }
-  const levels = [1, 2, 3];
+  const done = (prog?.items ?? []).filter((p: any) => p.best >= .7).map((p: any) => p.item);
   return (
-    <>
-      <h1>Learning Center</h1>
-      <p className="sub">{t("왜 그렇게 되는가 — 저장장치 기초부터 법·윤리까지, 입문 → 중급 → 심화 순서로 배웁니다.", "Why things work — from storage basics to law & ethics, beginner to advanced.")}</p>
-      <div className="grid2">
-        <div>{levels.map((lv) => <div key={lv}><h2>{[t("입문", "Beginner"), t("중급", "Intermediate"), t("심화", "Advanced")][lv - 1]}</h2>
-          {(concepts ?? []).filter((c) => c.level === lv).map((c) => <p key={c.id} style={{ margin: "4px 0" }}><a href={`#/edu/learn/${c.id}`}>{tt(c.title)}</a>
-            {c.prereq?.length > 0 && <span className="muted" style={{ fontSize: 12 }}> — {t("선수", "after")}: {c.prereq.map((p: string) => tt(concepts?.find((x) => x.id === p)?.title)).join(", ")}</span>}</p>)}</div>)}</div>
-        <div className="panel"><h3>{t("용어 사전", "Glossary")}</h3>
-          <input className="in" placeholder={t("용어 검색", "search terms")} value={q} onChange={(e) => setQ(e.target.value)} style={{ width: "100%", marginBottom: 8 }} />
-          <div className="scroll" style={{ maxHeight: 460 }}>{(terms ?? []).filter((g) => (g.term.ko + g.term.en + g.def).toLowerCase().includes(q.toLowerCase())).map((g) =>
-            <p key={g.id} style={{ margin: "4px 0" }}><b>{g.term.ko}</b> <span className="muted">({g.term.en})</span> — {g.def} {g.links[0] && <a href={`#/edu/learn/${g.links[0]}`}>{t("개념", "concept")}</a>}</p>)}</div></div>
+    <Page id="learn">
+      <div className="stack">
+        <Lens title={t("개념 지도", "Concept map")} sub={t("왼쪽에서 오른쪽으로: 입문 → 중급 → 심화 · 선은 '먼저 알아야 하는 것' · 읽은 개념은 청록색", "Left to right: beginner → advanced · lines = prerequisites · read concepts glow teal")}>
+          <ConceptMap concepts={concepts ?? []} seen={seen} />
+        </Lens>
+        <div className="grid2" style={{ gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr)" }}>
+          <div className="stack">{[1, 2, 3].map((lv) => <Panel key={lv} title={<span className="row"><Dots n={lv} />{t(...LEVEL[lv - 1])}</span>}>
+            <div style={{ display: "grid", gap: 2 }}>{(concepts ?? []).filter((c) => c.level === lv).map((c) => <a key={c.id} href={`#/edu/learn/${c.id}`} className="row" style={{ padding: "6px 0", textDecoration: "none", color: "inherit", borderBottom: "1px solid var(--border)" }}>
+              {seen.has(c.id) ? <Icon name="check" size={16} className="ok" /> : <Icon name="learn" size={16} />}<span style={{ flex: 1 }}>{tt(c.title)}</span>
+              {(c.links ?? []).some((l: string) => done.includes(l)) && <span className="chip ok">{t("실습 통과", "practice passed")}</span>}</a>)}</div>
+          </Panel>)}</div>
+          <Panel title={t("용어 사전", "Glossary")} icon="tag" right={<input className="in" aria-label={t("용어 검색", "search terms")} placeholder={t("검색", "Search")} value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 160 }} />}>
+            <div className="scroll" style={{ maxHeight: 640 }}>{(terms ?? []).filter((g) => (g.term.ko + g.term.en + g.def).toLowerCase().includes(q.toLowerCase())).map((g) =>
+              <div key={g.id} style={{ padding: "8px 0", borderBottom: "1px solid var(--border)" }}><b>{g.term.ko}</b> <span className="muted">{g.term.en}</span>
+                <div className="small">{g.def} {g.links[0] && <a href={`#/edu/learn/${g.links[0]}`}>{t("개념", "concept")}</a>}</div></div>)}</div>
+          </Panel>
+        </div>
       </div>
-    </>
+    </Page>
   );
 }
 
-/* ---------------- Easy Center: guided layer over the same engines ---------------- */
+function ConceptMap({ concepts, seen }: { concepts: any[]; seen: Set<string> }) {
+  const { tt } = useT();
+  const cols = [1, 2, 3].map((lv) => concepts.filter((c) => c.level === lv));
+  const H = Math.max(...cols.map((c) => c.length), 1) * 52 + 16;
+  const pos = new Map<string, [number, number]>();
+  cols.forEach((col, i) => col.forEach((c, j) => pos.set(c.id, [30 + i * 330, 16 + (j + 0.5) * ((H - 16) / col.length)])));
+  return <svg viewBox={`0 0 1000 ${H}`} width="100%" role="img" aria-label="concept map">
+    {concepts.flatMap((c) => (c.prereq ?? []).map((p: string) => { const a = pos.get(p), b = pos.get(c.id); if (!a || !b) return null;
+      return <path key={p + c.id} d={`M${a[0] + 270} ${a[1]} C${a[0] + 300} ${a[1]} ${b[0] - 30} ${b[1]} ${b[0]} ${b[1]}`} fill="none" stroke="#2A3A4C" strokeWidth="1.5" />; }))}
+    {concepts.map((c) => { const [x, y] = pos.get(c.id)!; const on = seen.has(c.id); const title = tt(c.title);
+      return <a key={c.id} href={`#/edu/learn/${c.id}`}><g style={{ cursor: "pointer" }}>
+        <rect x={x} y={y - 18} width="270" height="36" rx="9" fill={on ? "rgba(53,208,186,.12)" : "#141E29"} stroke={on ? "#35D0BA" : "#2A3A4C"} />
+        <text x={x + 14} y={y + 5} fontSize="13" fill={on ? "#35D0BA" : "#DCE4EC"}>{title.length > 30 ? title.slice(0, 29) + "…" : title}</text></g></a>; })}
+  </svg>;
+}
+
+/* ============================================================== Easy Center */
 export function EasyPage({ id }: { id?: string }) {
   const { t, tt } = useT();
   const { data: wiz } = useApi<any[]>("/api/edu/content?kind=easy");
   const w = wiz?.find((x) => x.id === id);
+  const ICON: Record<string, string> = { deleted: "undelete", partition: "partition", none: "imaging" };
   if (!w) return (
-    <>
-      <h1>Easy Center</h1>
-      <p className="sub">{t("명령어를 몰라도 실제 복구를 끝까지 해낼 수 있도록 단계마다 무엇을 왜 하는지 설명합니다.", "Finish a real recovery without knowing commands — each step says what and why.")}</p>
-      <div className="grid2">{(wiz ?? []).map((x) => <a key={x.id} className="panel" href={`#/edu/easy/${x.id}`} style={{ textDecoration: "none", color: "inherit" }}>
-        <h3>{tt(x.title)}</h3><p className="muted">{x.steps.length}{t("단계", " steps")}</p></a>)}</div>
-    </>
+    <Page id="easy">
+      <div className="say" style={{ marginBottom: 18 }}><Cat mood="idle" size={84} /><div className="bubble" style={{ fontSize: 15 }}>
+        <b>{t("안녕하세요, 루페예요.", "Hi, I'm Loupe.")}</b> {t("명령어를 몰라도 괜찮아요. 무슨 일이 있었는지 골라 주시면, 전문가가 쓰는 것과 똑같은 엔진으로 한 단계씩 함께 되살려 볼게요. 원본에는 절대 쓰지 않아요.",
+          "No commands needed. Tell me what happened and we'll recover it step by step with the same engines the experts use. I never write to the original.")}</div></div>
+      <div className="grid3">{(wiz ?? []).map((x) => <a key={x.id} className="panel pad" href={`#/edu/easy/${x.id}`} style={{ textDecoration: "none", color: "inherit", display: "grid", gap: 10 }}>
+        <Icon name={ICON[x.scan] ?? "easy"} size={26} /><b style={{ fontSize: 16 }}>{tt(x.title)}</b>
+        <span className="muted small">{x.steps.length}{t("단계", " steps")} · {x.steps.map((s: string) => t(STEP[s][0], STEP[s][1])).join(" → ")}</span></a>)}</div>
+    </Page>
   );
   return <Wizard w={w} />;
 }
 
-const STEP: Record<string, [string, string, string]> = {
-  target: ["대상 선택", "Choose target", "복구할 USB·디스크의 이미지 또는 디바이스를 고릅니다. 원본에는 절대 쓰지 않습니다."],
-  check: ["상태 점검", "Check", "파일시스템·암호화·손상 여부를 보고 가장 안전한 순서를 정합니다."],
-  image: ["이미지 만들기", "Make image", "손상된 장치는 읽을수록 나빠질 수 있어 먼저 복제본을 만듭니다."],
-  scan: ["찾기", "Scan", "지워진 파일의 흔적을 찾습니다."],
-  results: ["결과 보기", "Results", "되살릴 수 있는 정도를 등급으로 보여줍니다."],
-  recover: ["되살리기", "Recover", "결과를 안전한 사건 폴더로 꺼냅니다(원본 장치에는 저장하지 않음)."],
-  verify: ["확인", "Verify", "꺼낸 파일이 실제로 열리는 구조인지 검사합니다."],
+const STEP: Record<string, [string, string, string, string, Mood]> = {
+  target: ["대상 선택", "Choose target", "복구할 USB·디스크의 이미지를 고르세요. 원본에는 절대 쓰지 않아요.", "Pick the image of the USB or disk. I never write to the original.", "idle"],
+  check: ["상태 점검", "Check", "파일시스템·암호화·손상 여부를 보고 가장 안전한 순서를 정할게요.", "I'll check the file system, encryption and damage, and choose the safest order.", "think"],
+  image: ["복제본 만들기", "Make a copy", "손상된 장치는 읽을수록 나빠질 수 있어서, 먼저 복제본을 만들어 그걸로 작업해요.", "A damaged device can get worse as it's read, so we copy it first and work on the copy.", "scan"],
+  scan: ["찾기", "Scan", "지워진 파일의 흔적을 찾고 있어요.", "Looking for traces of deleted files.", "scan"],
+  results: ["결과 보기", "Results", "찾은 파일마다 되살릴 수 있는 정도를 등급으로 알려 드려요.", "Each file gets a grade for how recoverable it is.", "found"],
+  recover: ["되살리기", "Recover", "되살린 파일은 안전한 사건 폴더에 저장해요. 원본 장치에는 저장하지 않아요.", "Recovered files go to a safe case folder, never back onto the original.", "scan"],
+  verify: ["확인", "Verify", "꺼낸 파일이 실제로 열리는 구조인지 검사했어요.", "I checked whether each recovered file actually opens.", "found"],
 };
 
 function Wizard({ w }: { w: any }) {
@@ -98,192 +145,273 @@ function Wizard({ w }: { w: any }) {
   const job = useJob(jid);
   const step = w.steps[i];
   const ev = st.evId;
-  const tri = useApi<any>(step === "check" && ev ? `/api/evidence/${ev}/triage` : null, [ev, step]);
-  const offset = tri.data?.fs?.filesystems.find((f: any) => f.fs)?.offset ?? 0;
-  const del = useApi<any[]>(["results", "scan"].includes(step) && w.scan === "deleted" && ev ? `/api/evidence/${ev}/deleted?offset=${offset}` : null, [ev, step, offset]);
+  const { c: cur } = useCase();
+  const tri = useApi<any>(ev ? `/api/evidence/${ev}/triage` : null, [ev]);
+  const fsd = useApi<any>(ev ? `/api/evidence/${ev}/fs` : null, [ev]);
+  const offset = fsd.data?.filesystems?.find((f: any) => f.fs)?.offset ?? 0;
+  const del = useApi<any[]>(["results", "scan", "recover"].includes(step) && w.scan === "deleted" && ev ? `/api/evidence/${ev}/deleted?offset=${offset}` : null, [ev, step, offset]);
   const photos = (del.data ?? []).filter((d) => /\.(jpe?g|png|gif)$/i.test(d.name));
-  const run = async (kind: string, params: any) => { setErr(""); try { setJid((await api("/api/jobs", { body: { kind, params, case_id: st.caseId } })).id); } catch (e: any) { setErr(e.message); } };
+  const run = async (kind: string, params: any) => { setErr(""); try { const id = (await api("/api/jobs", { body: { kind, params, case_id: st.caseId } })).id; setJid(id); st.track(id); } catch (e: any) { setErr(e.message); } };
   useEffect(() => setJid(null), [i]);
-  const gradeWords: Record<string, string> = { A: t("거의 확실히 되살아남", "very likely"), B: t("일부만 되살아날 수 있음", "partly"), C: t("이미 덮어써짐", "overwritten"), D: t("위치 정보가 사라짐", "location lost") };
+  const mood: Mood = job?.status === "running" ? "scan" : job?.status === "failed" ? "lost" : step === "results" && photos.length === 0 && !del.loading ? "lost" : STEP[step][4];
   return (
-    <>
-      <p><a href="#/edu/easy">← Easy Center</a></p>
-      <h1>{tt(w.title)}</h1>
-      <div className="steps">{w.steps.map((s: string, k: number) => <span key={s} className={k === i ? "on" : k < i ? "done" : ""}>{k + 1}. {t(STEP[s][0], STEP[s][1])}</span>)}</div>
-      <div className="panel">
-        <h3>{t(STEP[step][0], STEP[step][1])}</h3>
-        <p className="muted">{STEP[step][2]}</p>
-        {step === "target" && <>
-          <form className="row" onSubmit={async (e) => {
-            e.preventDefault(); setErr("");
-            try {
-              const c = await api("/api/cases", { body: { name: `[Easy] ${tt(w.title)}` } });
-              const r = await api(`/api/cases/${c.id}/evidence`, { body: { path } });
-              st.setCaseId(c.id); st.setEvId(r.id); setI(1);
-            } catch (x: any) { setErr(x.message); }
-          }}>
-            <input className="in" style={{ flex: 1 }} placeholder={t("이미지 파일 경로 (예: /home/me/usb.dd)", "Image path")} value={path} onChange={(e) => setPath(e.target.value)} />
-            <button className="btn">{t("이 대상 사용", "Use this target")}</button>
-          </form>
-          <p className="muted">{t("연습하려면:", "To practice:")} <button className="btn ghost" onClick={async () => { const r = await api("/api/edu/practice/p-deleted-basic/start", { method: "POST" }); st.setCaseId(r.case_id); st.setEvId(r.evidence_id); setI(1); }}>{t("실습 USB 이미지로 해보기", "Try with a practice USB image")}</button></p>
-        </>}
-        {step === "check" && tri.data && <><ul>{tri.data.facts.map((f: string, k: number) => <li key={k}>{f}</li>)}</ul>
-          <p><b>{t("추천 순서", "Recommended")}</b>: {tri.data.steps.map((s: any) => s.do).join(" → ")}</p></>}
-        {step === "image" && <><button className="btn" onClick={() => run("image", { evidence_id: ev })}>{t("복제본 만들기", "Make the copy")}</button><JobBar job={job} />
-          {job?.status === "done" && <p className="pill ok">{t("복제 완료", "Copy done")} · SHA-256 {job.result.sha256.slice(0, 16)}…</p>}</>}
-        {step === "scan" && w.scan === "deleted" && <p>{del.loading ? t("찾는 중…", "Scanning…") : t(`지워진 사진 ${photos.length}개를 찾았습니다.`, `Found ${photos.length} deleted pictures.`)}</p>}
-        {step === "scan" && w.scan === "partition" && <><button className="btn" onClick={() => run("partition_scan", { evidence_id: ev })}>{t("사라진 파티션 찾기", "Find lost partitions")}</button><JobBar job={job} />
-          {job?.status === "done" && <ul>{job.result.candidates.map((c: any, k: number) => <li key={k}>{c.fs} — {t("시작 위치", "starts at")} LBA {c.start_lba}, {c.opens ? t(`파일 ${c.preview_files}개가 보입니다`, `${c.preview_files} entries visible`) : t("열리지 않음", "does not open")}</li>)}</ul>}</>}
-        {step === "results" && <table className="t"><tbody>{photos.map((d, k) => <tr key={k}><td><span className={`grade ${d.grade}`}>{d.grade}</span></td><td>{d.path}</td><td>{fmtBytes(d.size)}</td><td>{gradeWords[d.grade]}</td></tr>)}</tbody></table>}
-        {step === "recover" && <><button className="btn" onClick={() => run("recover_deleted", { evidence_id: ev, offset, inodes: photos.filter((d) => d.grade !== "C" && d.inode).map((d) => d.inode) })}>{t("사진 되살리기", "Recover the pictures")}</button><JobBar job={job} /></>}
-        {step === "verify" && <VerifyLast />}
-        {err && <p className="err">{err}</p>}
+    <Page id="easy" title={tt(w.title)} actions={<><a className="btn ghost" href="#/edu/easy"><Icon name="back" />Easy Center</a>
+      <a className="btn ghost" href={`#/pro/${w.scan === "partition" ? "partition" : w.scan === "none" ? "imaging" : "deleted"}`}><Icon name="bench" />{t("전문가 화면으로", "Open expert screen")}</a></>}>
+      <Steps items={w.steps.map((s: string) => t(STEP[s][0], STEP[s][1]))} at={i} />
+      <div className="grid2" style={{ gridTemplateColumns: "220px minmax(0, 1fr)", alignItems: "start" }}>
+        <div style={{ display: "grid", justifyItems: "center", gap: 8, position: "sticky", top: 16 }}><Cat mood={mood} size={150} /><span className="muted small">{t("루페", "Loupe")}</span></div>
+        <div className="stack">
+          <div className="say" style={{ marginLeft: -8 }}><div className="bubble" style={{ fontSize: 15 }}>{t(STEP[step][2], STEP[step][3])}</div></div>
+          <Panel>
+            {step === "target" && <div className="stack">
+              <button className="btn" style={{ justifySelf: "start" }} onClick={async () => { const r = await api("/api/edu/practice/p-deleted-basic/start", { method: "POST" }); st.setCaseId(r.case_id); st.setEvId(r.evidence_id); st.refresh(); setI(1); }}>
+                <Icon name="practice" />{t("연습용 USB 이미지로 해 보기", "Try with a practice USB image")}</button>
+              <span className="muted small">{t("또는 내 이미지 파일 경로를 입력하세요", "Or enter the path to your own image file")}</span>
+              <form className="row" onSubmit={async (e) => {
+                e.preventDefault(); setErr("");
+                try {
+                  const c = await api("/api/cases", { body: { name: `[Easy] ${tt(w.title)}` } });
+                  const r = await api(`/api/cases/${c.id}/evidence`, { body: { path } });
+                  st.setCaseId(c.id); st.setEvId(r.id); st.refresh(); setI(1);
+                } catch (x: any) { setErr(x.message); }
+              }}>
+                <input className="in mono" style={{ flex: 1 }} aria-label={t("이미지 경로", "image path")} placeholder="/home/me/usb.dd" value={path} onChange={(e) => setPath(e.target.value)} />
+                <button className="btn ghost">{t("이 파일 사용", "Use this file")}</button>
+              </form>
+            </div>}
+            {step === "check" && tri.data && <div className="stack">
+              <ul style={{ margin: 0, paddingLeft: 18 }}>{tri.data.facts.map((f: string, k: number) => <li key={k}>{f}</li>)}</ul>
+              <p style={{ margin: 0 }}><b>{t("추천 순서", "Recommended order")}</b>: {tri.data.steps.map((s: any) => s.do).join(" → ")}</p></div>}
+            {step === "image" && <><button className="btn" onClick={() => run("image", { evidence_id: ev, simulate_lab: cur?.kind === "training" })}><Icon name="imaging" />{t("복제본 만들기", "Make the copy")}</button><JobBar job={job} />
+              {job?.status === "done" && <p className="chip ok">{t("복제 완료", "Copy done")} · SHA-256 {job.result.sha256?.slice(0, 16)}…</p>}</>}
+            {step === "scan" && w.scan === "deleted" && <p style={{ margin: 0, fontSize: 16 }}>{del.loading ? t("찾는 중…", "Scanning…") : <>{t("지워진 사진", "Deleted pictures found")}: <b style={{ fontSize: 22 }}>{photos.length}</b></>}</p>}
+            {step === "scan" && w.scan === "partition" && <><button className="btn" onClick={() => run("partition_scan", { evidence_id: ev })}><Icon name="search" />{t("사라진 파티션 찾기", "Find lost partitions")}</button><JobBar job={job} />
+              {job?.status === "done" && <ul>{job.result.candidates.map((c: any, k: number) => <li key={k}>{c.fs} — {t("시작 위치", "starts at")} LBA {c.start_lba}, {c.opens ? t(`파일 ${c.preview_files}개가 보여요`, `${c.preview_files} entries visible`) : t("열리지 않아요", "does not open")}</li>)}</ul>}</>}
+            {step === "results" && (photos.length ? <table className="tbl"><tbody>{photos.map((d, k) => <tr key={k}><td><Grade g={d.grade} /></td><td>{d.name}</td><td className="num">{fmtBytes(d.size)}</td><td>{t(GRADE_TEXT[d.grade][0], GRADE_TEXT[d.grade][1])}</td></tr>)}</tbody></table>
+              : <Empty mood="lost" title={t("지워진 사진이 보이지 않아요", "No deleted pictures found")}>{t("전문가 화면의 카빙을 시도해 보세요.", "Try carving in the expert screens.")}</Empty>)}
+            {step === "recover" && <><button className="btn" disabled={!photos.some((d) => d.grade !== "C" && d.inode)} onClick={() => run("recover_deleted", { evidence_id: ev, offset, inodes: photos.filter((d) => d.grade !== "C" && d.inode).map((d) => d.inode) })}>
+              <Icon name="undelete" />{t(`사진 ${photos.filter((d) => d.grade !== "C" && d.inode).length}장 되살리기`, `Recover ${photos.filter((d) => d.grade !== "C" && d.inode).length} pictures`)}</button>
+              <p className="muted small">{t("이미 덮어써진(C) 사진은 되살려도 원래 사진이 아니라서 빼 두었어요.", "Overwritten (C) pictures are left out; they would not be the original.")}</p><JobBar job={job} /></>}
+            {step === "verify" && <VerifyLast />}
+            {err && <p className="err">{err}</p>}
+          </Panel>
+          <div className="row">
+            <button className="btn ghost" disabled={i === 0} onClick={() => setI(i - 1)}><Icon name="back" />{t("이전", "Back")}</button>
+            <button className="btn" disabled={i === w.steps.length - 1 || (step === "target" && !ev)} onClick={() => setI(i + 1)}>{t("다음", "Next")}<Icon name="chev" /></button>
+          </div>
+        </div>
       </div>
-      <div className="row" style={{ marginTop: 12 }}>
-        <button className="btn ghost" disabled={i === 0} onClick={() => setI(i - 1)}>{t("이전", "Back")}</button>
-        <button className="btn" disabled={i === w.steps.length - 1 || (step === "target" && !ev)} onClick={() => setI(i + 1)}>{t("다음", "Next")}</button>
-        <span className="spacer" style={{ flex: 1 }} />
-        <a className="btn ghost" href={`#/pro/${w.scan === "partition" ? "partition" : w.scan === "none" ? "imaging" : "deleted"}`}>{t("전문가 모드로 열기", "Open in expert mode")}</a>
-      </div>
-    </>
+    </Page>
   );
 }
 
 function VerifyLast() {
   const { t } = useT();
-  const st = useSt();
-  const { data: c } = useApi<any>(st.caseId ? `/api/cases/${st.caseId}` : null, [st.caseId]);
+  const { c } = useCase();
   const j = c?.jobs.find((x: any) => x.kind === "recover_deleted" && x.status === "done");
   if (!j) return <p className="muted">{t("먼저 '되살리기'를 실행하세요.", "Run the recovery step first.")}</p>;
-  return <ul>{j.result.files.map((f: any, k: number) => <li key={k}><a href={`/api/files?path=${encodeURIComponent(f.out)}`} target="_blank">{f.path}</a> — {f.valid.ok ? <span className="pill ok">{t("정상적으로 열리는 구조", "opens correctly")}</span> : <span className="pill bad">{t("손상됨: 일부가 덮어써졌거나 조각남", "damaged")}</span>}</li>)}</ul>;
+  return <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 10 }}>{j.result.files.map((f: any, k: number) => <a key={k} className="panel" style={{ padding: 8, textDecoration: "none", color: "inherit" }} href={`/api/files?path=${encodeURIComponent(f.out)}`} target="_blank">
+    {/\.(jpe?g|png|gif)$/i.test(f.out) && <img src={`/api/files?path=${encodeURIComponent(f.out)}`} alt="" style={{ width: "100%", aspectRatio: "4/3", objectFit: "cover", borderRadius: 6 }} />}
+    <div className="small" style={{ marginTop: 6 }}>{f.path?.split("/").pop()}</div>
+    {f.valid.ok ? <span className="chip ok">{t("정상적으로 열려요", "opens correctly")}</span> : <span className="chip bad">{t("손상됨", "damaged")}</span>}</a>)}</div>;
 }
 
-/* ---------------- Practice Lab ---------------- */
+/* ============================================================== Practice Lab */
+const PHASES: [string, string][] = [["이해", "Understand"], ["실습", "Practise"], ["검증", "Verify"], ["설명", "Explain"]];
+
 export function PracticePage({ id }: { id?: string }) {
   const { t, tt } = useT();
   const st = useSt();
   const { data: tasks } = useApi<any[]>("/api/edu/content?kind=practice");
   const { data: item } = useApi<any>(id ? `/api/edu/item/${id}` : null, [id]);
+  const { data: prog } = useApi<any>("/api/edu/progress", [id]);
   const [hints, setHints] = useState(0);
   const [res, setRes] = useState<any>(null);
   const [lba, setLba] = useState("");
   const [err, setErr] = useState("");
-  const { data: c } = useApi<any>(st.caseId ? `/api/cases/${st.caseId}` : null, [st.caseId, res]);
-  useEffect(() => { setHints(0); setRes(null); }, [id]);
+  const [why, setWhy] = useState("");
+  const [ex, setEx] = useState<any>(null);
+  const { c } = useCase();
+  useEffect(() => { setHints(0); setRes(null); setEx(null); setWhy(""); }, [id]);
+  const best = (k: string) => (prog?.items ?? []).find((p: any) => p.item === k)?.best;
   if (!id || !item) return (
-    <>
-      <h1>Practice Lab</h1>
-      <p className="sub">{t("정답이 알려진 실제 디스크 이미지를 실제 엔진으로 다루고, 정답 매니페스트로 자동 채점합니다.", "Work real images with real engines; graded automatically against an answer manifest.")}</p>
-      <div className="panel tight"><table className="t"><thead><tr><th>{t("난이도", "Level")}</th><th>{t("과제", "Task")}</th><th>{t("목표", "Objective")}</th></tr></thead>
-        <tbody>{(tasks ?? []).sort((a, b) => a.level - b.level).map((x) => <tr key={x.id} className="click" onClick={() => (location.hash = `/edu/practice/${x.id}`)}><td>{"●".repeat(x.level)}</td><td><a href={`#/edu/practice/${x.id}`}>{tt(x.title)}</a></td><td>{x.objective}</td></tr>)}</tbody></table></div>
-    </>
+    <Page id="practice">
+      <div className="say" style={{ marginBottom: 16 }}><Cat mood="idle" /><div className="bubble">{t("실습 이미지는 정답이 알려진 진짜 디스크 이미지예요. 전문가 화면 그대로, 같은 엔진으로 풀고 자동 채점을 받은 뒤, 마지막에 왜 그런 결과가 나왔는지 자기 말로 설명해요.",
+        "Practice images are real disk images with known answers. Solve them in the same expert screens with the same engines, get graded, then explain in your own words why the result happened.")}</div></div>
+      <div className="grid3">{(tasks ?? []).sort((a, b) => a.level - b.level).map((x) => { const b = best(x.id), e = best(`${x.id}:explain`);
+        return <a key={x.id} href={`#/edu/practice/${x.id}`} className="panel pad" style={{ textDecoration: "none", color: "inherit", display: "grid", gap: 8, boxShadow: b != null && b >= .7 ? "inset 3px 0 0 var(--ok)" : undefined }}>
+          <div className="row" style={{ justifyContent: "space-between" }}><Dots n={x.level} /><span className="chip real">{t("실제 이미지", "real image")}</span></div>
+          <b style={{ fontSize: 15 }}>{tt(x.title)}</b><span className="muted small">{x.objective}</span>
+          <div className="row small" style={{ gap: 6 }}>{b != null ? <span className={`chip ${b >= .7 ? "ok" : "warn"}`}>{t("결과", "result")} {Math.round(b * 100)}%</span> : <span className="chip outline">{t("미도전", "not tried")}</span>}
+            {e != null && <span className={`chip ${e >= .75 ? "ok" : "warn"}`}>{t("설명", "explain")} {Math.round(e * 100)}%</span>}</div></a>; })}</div>
+    </Page>
   );
-  const myCase = c && c.name.includes(tt(item.title)) ? c : null;
+  const myCase = c && c.name.includes(item.title.ko) ? c : null;
   const recJobs = (myCase?.jobs ?? []).filter((j: any) => ["recover_deleted", "carve"].includes(j.kind) && j.status === "done");
   const imgJob = (myCase?.jobs ?? []).find((j: any) => j.kind === "image" && j.status === "done");
   const grade = async (body: any) => { setErr(""); try { setRes(await api(`/api/edu/practice/${id}/grade`, { body })); } catch (e: any) { setErr(e.message); } };
+  const phase = ex ? 4 : res ? 3 : myCase ? 1 : 0;
+  const tools = item.lab === "lab-fat-partition" ? ["partition", "hex"] : item.lab === "lab-fat-badsectors" ? ["imaging"] : item.grading?.type === "carve" || item.lab === "lab-fat-fragment" ? ["deleted", "carving", "hex"] : ["deleted", "disk", "hex"];
+  const TOOL: Record<string, [string, string, string]> = { deleted: ["삭제 파일 복구", "Deleted Recovery", "undelete"], disk: ["디스크 탐색기", "Disk Explorer", "disk"], hex: ["Hex 뷰어", "Hex viewer", "hex"],
+    carving: ["파일 카빙", "File Carving", "carve"], partition: ["파티션 복구", "Partition Recovery", "partition"], imaging: ["디스크 이미징", "Disk Imaging", "imaging"] };
   return (
-    <>
-      <p><a href="#/edu/practice">← Practice Lab</a></p>
-      <h1>{tt(item.title)} <span className="pill sim">{t("실습 이미지", "lab image")}</span></h1>
-      <div className="split">
-        <div className="panel">
-          <p><b>{t("목표", "Objective")}</b>: {item.objective}</p>
-          <p><b>{t("배경", "Background")}</b>: {item.background}</p>
-          <p><b>{t("제공 자료", "Provided")}</b>: <span className="mono">{item.lab}.img</span> ({t("같은 시드로 항상 같은 이미지", "same seed, same image")})</p>
-          <button className="btn" onClick={async () => { const r = await api(`/api/edu/practice/${id}/start`, { method: "POST" }); st.setCaseId(r.case_id); st.setEvId(r.evidence_id); }}>{t("실습 시작 (사건 생성)", "Start (creates a case)")}</button>
-          {myCase && <p>{t("실습 사건", "Practice case")} #{myCase.id} — <a href="#/pro/deleted">{t("삭제 파일 복구", "Deleted Recovery")}</a> · <a href="#/pro/carving">{t("카빙", "Carving")}</a> · <a href="#/pro/partition">{t("파티션", "Partition")}</a> · <a href="#/pro/imaging">{t("이미징", "Imaging")}</a> · <a href="#/pro/hex">Hex</a></p>}
-          <h3 style={{ marginTop: 14 }}>{t("힌트", "Hints")}</h3>
-          <ol>{item.hints.slice(0, hints).map((h: string, k: number) => <li key={k}>{h}</li>)}</ol>
-          {hints < item.hints.length && <button className="btn ghost" onClick={() => setHints(hints + 1)}>{t("힌트 하나 더 보기", "Show next hint")}</button>}
-          <h3 style={{ marginTop: 14 }}>{t("제출과 채점", "Submit & grade")}</h3>
-          {item.lab === "lab-fat-partition" ? <form className="row" onSubmit={(e) => { e.preventDefault(); grade({ start_lba: Number(lba) }); }}>
-            <input className="in" placeholder={t("찾은 시작 LBA", "start LBA you found")} value={lba} onChange={(e) => setLba(e.target.value)} /><button className="btn">{t("채점", "Grade")}</button></form>
-            : item.lab === "lab-fat-badsectors" ? <button className="btn" disabled={!imgJob} onClick={() => grade({ bad_sectors: imgJob.result.bad_sectors })}>{t("최근 이미징 결과로 채점", "Grade latest imaging run")}</button>
-              : <button className="btn" disabled={!recJobs.length} onClick={() => grade({ job_ids: recJobs.map((j: any) => j.id) })}>{t(`복구 작업 ${recJobs.length}개 제출`, `Submit ${recJobs.length} recovery jobs`)}</button>}
-          {err && <p className="err">{err}</p>}
-          {res && <div style={{ marginTop: 10 }}>
-            <p style={{ fontSize: 20 }}><b>{Math.round(res.score * 100)}{t("점", "%")}</b></p>
-            {res.found.map((f: any, k: number) => <p key={k} style={{ margin: 2 }}><span className="pill ok">{t("찾음", "found")}</span> {f.path}</p>)}
-            {res.missed.map((f: any, k: number) => <p key={k} style={{ margin: 2 }}><span className="pill bad">{t("놓침", "missed")}</span> {f.path} — {f.why}</p>)}
-            {res.notes.map((n: string, k: number) => <p key={k} className="muted">{n}</p>)}
-            <div className="learn"><b>{t("해설", "Explanation")}</b>: {item.explanation}</div>
-          </div>}
+    <Page id="practice" title={tt(item.title)} extra={<span className="chip real">{t("실제 이미지 · 실제 엔진", "real image · real engine")}</span>} desc={item.objective}
+      actions={<a className="btn ghost" href="#/edu/practice"><Icon name="back" />Practice Lab</a>}>
+      <Steps items={PHASES.map((p) => t(...p))} at={Math.min(phase, 3)} />
+      <div className="grid2" style={{ gridTemplateColumns: "minmax(0, 1fr) 340px", alignItems: "start" }}>
+        <div className="stack">
+          <Panel title={t("1. 상황 이해", "1. Understand the situation")} icon="learn">
+            <p style={{ marginTop: 0 }}>{item.background}</p>
+            <p className="small muted" style={{ marginBottom: 0 }}>{t("제공 자료", "Provided")}: <span className="mono">{item.lab}.img</span> · {t("같은 시드로 언제나 같은 이미지가 만들어집니다", "always the same image from the same seed")}</p>
+          </Panel>
+          <Panel title={t("2. 실제 도구로 풀기", "2. Solve with the real tools")} icon="bench">
+            {!myCase ? <button className="btn" onClick={async () => { const r = await api(`/api/edu/practice/${id}/start`, { method: "POST" }); st.setCaseId(r.case_id); st.setEvId(r.evidence_id); st.refresh(); }}>
+              <Icon name="play" />{t("실습 시작 (실습 사건과 이미지 생성)", "Start (creates a training case and image)")}</button>
+              : <div className="stack" style={{ gap: 10 }}>
+                <span className="small">{t("실습 사건", "Training case")} <b>#{myCase.id}</b> {t("이 열려 있습니다. 아래 화면에서 작업한 뒤 돌아오세요.", "is open. Work in these screens, then come back.")}</span>
+                <div className="row">{tools.map((k, i) => <a key={k} className={`btn ${i ? "ghost" : ""}`} href={`#/pro/${k}`}><Icon name={TOOL[k][2]} />{t(TOOL[k][0], TOOL[k][1])}</a>)}</div>
+                <span className="small muted">{t(`이 사건의 완료된 작업: 복구·카빙 ${recJobs.length}개${imgJob ? ", 이미징 1개" : ""}`, `Finished jobs in this case: ${recJobs.length} recovery/carving${imgJob ? ", 1 imaging" : ""}`)}</span>
+              </div>}
+            <div style={{ marginTop: 14 }}>
+              {item.hints.slice(0, hints).map((h: string, k: number) => <div key={k} className="learn" style={{ marginBottom: 6 }}><Icon name="bulb" /><span><b>{t("힌트", "Hint")} {k + 1}</b> · {h}</span></div>)}
+              {hints < item.hints.length && <button className="btn ghost small" onClick={() => setHints(hints + 1)}><Icon name="bulb" />{t(`힌트 보기 (${hints}/${item.hints.length})`, `Show a hint (${hints}/${item.hints.length})`)}</button>}
+            </div>
+          </Panel>
+          <Panel title={t("3. 결과 검증 (자동 채점)", "3. Verify the result (auto-graded)")} icon="check">
+            {item.lab === "lab-fat-partition" ? <form className="row" onSubmit={(e) => { e.preventDefault(); grade({ start_lba: Number(lba) }); }}>
+              <input className="in mono" aria-label={t("시작 LBA", "start LBA")} placeholder={t("찾은 시작 LBA", "Start LBA you found")} value={lba} onChange={(e) => setLba(e.target.value)} /><button className="btn"><Icon name="check" />{t("채점", "Grade")}</button></form>
+              : item.lab === "lab-fat-badsectors" ? <button className="btn" disabled={!imgJob} onClick={() => grade({ bad_sectors: imgJob.result.bad_sectors })}><Icon name="check" />{t("최근 이미징 결과로 채점", "Grade the latest imaging run")}</button>
+                : <button className="btn" disabled={!recJobs.length} onClick={() => grade({ job_ids: recJobs.map((j: any) => j.id) })}><Icon name="check" />{t(`복구 작업 ${recJobs.length}개 제출`, `Submit ${recJobs.length} recovery jobs`)}</button>}
+            {err && <p className="err">{err}</p>}
+            {res && <div style={{ marginTop: 12 }} className="stack">
+              <div className="row"><Cat mood={res.score >= .7 ? "found" : "lost"} size={48} /><b style={{ fontSize: 26 }}>{Math.round(res.score * 100)}{t("점", "%")}</b>
+                <span className="muted small">{t("정답 매니페스트(원본 해시)와 비교", "compared against the answer manifest (original hashes)")}</span></div>
+              {res.found.map((f: any, k: number) => <div key={k} className="row small"><span className="chip ok">{t("찾음", "found")}</span><span className="mono">{f.path}</span></div>)}
+              {res.missed.map((f: any, k: number) => <div key={k} className="row small"><span className="chip bad">{t("놓침", "missed")}</span><span className="mono">{f.path}</span><span className="muted">{f.why}</span></div>)}
+              {res.notes.map((n: string, k: number) => <p key={k} className="muted small" style={{ margin: 0 }}>{n}</p>)}
+            </div>}
+          </Panel>
+          <Panel title={t("4. 왜 그런지 설명하기", "4. Explain why")} icon="bulb">
+            {!res ? <p className="muted" style={{ margin: 0 }}>{t("채점을 받은 뒤에 열립니다. 결과를 보고 원인을 스스로 설명해야 진짜로 이해한 것입니다.", "Opens after grading. Explaining the cause yourself is how you know you understood.")}</p>
+              : item.explain ? <div className="stack">
+                <b>{item.explain.q}</b>
+                <textarea className="in" rows={5} value={why} onChange={(e) => setWhy(e.target.value)} aria-label={t("내 설명", "my explanation")}
+                  placeholder={t("내 말로 설명하세요. 무엇을 봤고(근거), 그래서 어떤 일이 있었는지(원인).", "In your own words: what you saw (evidence) and what therefore happened (cause).")} />
+                <div className="row"><button className="btn" disabled={why.trim().length < 15} onClick={async () => setEx(await api(`/api/edu/practice/${id}/explain`, { body: { text: why, case_id: myCase?.id } }))}><Icon name="check" />{t("설명 제출", "Submit explanation")}</button>
+                  {myCase && <span className="muted small">{t("제출한 설명은 실습 사건의 메모(발견 사항)로도 저장됩니다.", "Your explanation is also saved as a finding in the training case notes.")}</span>}</div>
+                {ex && <div className="grid2">
+                  <div className="panel pad"><div className="row" style={{ marginBottom: 6 }}><b>{t("내 설명이 다룬 핵심", "Key ideas you covered")}</b><span className={`chip ${ex.score >= .75 ? "ok" : "warn"}`}>{Math.round(ex.score * 100)}%</span></div>
+                    <div className="row" style={{ gap: 4 }}>{ex.covered.map((k: string) => <span key={k} className="chip ok"><Icon name="check" />{k}</span>)}{ex.missing.map((k: string) => <span key={k} className="chip outline">{k}?</span>)}</div>
+                    <p className="muted small" style={{ marginBottom: 0 }}>{ex.note}</p></div>
+                  <div className="panel pad" style={{ boxShadow: "inset 3px 0 0 var(--amber)" }}><b>{t("모범 설명", "Model explanation")}</b><p style={{ marginBottom: 0 }}>{ex.model}</p></div>
+                </div>}
+              </div> : <div className="learn"><Icon name="bulb" /><span><b>{t("해설", "Explanation")}</b>: {item.explanation}</span></div>}
+          </Panel>
         </div>
-        <Related items={item.related} />
+        <div className="stack" style={{ position: "sticky", top: 16 }}><Related items={item.related} /></div>
       </div>
-    </>
+    </Page>
   );
 }
 
-/* ---------------- Investigation Lab ---------------- */
+/* ============================================================== Investigation Lab */
 export function InvestigationPage({ id }: { id?: string }) {
   const { t, tt } = useT();
   const st = useSt();
+  const { c } = useCase();
   const { data: list } = useApi<any[]>("/api/edu/content?kind=scenarios");
   const s = list?.find((x) => x.id === (id ?? list?.[0]?.id));
   const [ans, setAns] = useState<Record<string, { answer: string; evidence: string[] }>>({});
   const [res, setRes] = useState<any>(null);
-  if (!s) return <h1>Investigation Lab</h1>;
+  if (!s) return <Page id="investigation"><Empty mood="think" title={t("시나리오를 불러오는 중", "Loading scenarios")} /></Page>;
+  const mine = c && s.evidence.every((e: any) => c.evidence.some((x: any) => x.label === e.id)) ? c : null;
+  const cite = (qid: string, eid: string, on: boolean) => { const cur = ans[qid] ?? { answer: "", evidence: [] }; setAns({ ...ans, [qid]: { ...cur, evidence: on ? [...cur.evidence, eid] : cur.evidence.filter((x) => x !== eid) } }); };
   return (
-    <>
-      <h1>Investigation Lab</h1>
-      <p className="sub">{t("여러 증거를 엮어 결론을 내고, 결론마다 뒷받침 증거를 연결합니다. 사건 작업공간과 같은 엔진·화면을 씁니다.", "Combine evidence into conclusions, each backed by cited evidence — on the same case workspace.")}</p>
-      <div className="split">
-        <div className="panel">
-          <h3>{tt(s.title)} {s.simulated && <span className="pill sim">{t("가상 시나리오", "simulated")}</span>}</h3>
-          <p className="muted">{t("난이도", "Level")} {"●".repeat(s.level)} · {s.duration_min}{t("분", " min")} · {s.skills.join(", ")}</p>
-          <Md src={s.briefing} />
-          <button className="btn" onClick={async () => { const r = await api(`/api/edu/scenario/${s.id}/start`, { method: "POST" }); st.setCaseId(r.case_id); st.setEvId(r.evidence[0]); location.hash = "/pro/case"; }}>{t("사건 맡기 (증거 생성)", "Take the case (creates evidence)")}</button>
-          <h3 style={{ marginTop: 16 }}>{t("조사 질문", "Questions")}</h3>
-          {s.questions.map((q: any) => <div key={q.id} style={{ marginBottom: 10 }}>
-            <p style={{ margin: "4px 0" }}>{q.q}</p>
-            <div className="row">
-              <input className="in" style={{ flex: 1 }} value={ans[q.id]?.answer ?? ""} onChange={(e) => setAns({ ...ans, [q.id]: { evidence: ans[q.id]?.evidence ?? [], answer: e.target.value } })} />
-              {s.evidence.map((ev: any) => <label key={ev.id} style={{ fontSize: 12 }}><input type="checkbox" checked={ans[q.id]?.evidence?.includes(ev.id) ?? false}
-                onChange={(e) => { const cur = ans[q.id] ?? { answer: "", evidence: [] }; setAns({ ...ans, [q.id]: { ...cur, evidence: e.target.checked ? [...cur.evidence, ev.id] : cur.evidence.filter((x) => x !== ev.id) } }); }} /> {t("근거", "cite")}: {ev.id}</label>)}
-            </div>
-            {res && (() => { const r = res.questions.find((x: any) => x.id === q.id); return <p style={{ margin: 2, fontSize: 13 }}>{r.correct ? <span className="pill ok">{r.points}</span> : <span className="pill bad">0</span>} {r.feedback}</p>; })()}
-          </div>)}
-          <button className="btn" onClick={async () => setRes(await api(`/api/edu/scenario/${s.id}/grade`, { body: { answers: ans } }))}>{t("결론 제출", "Submit conclusions")}</button>
-          {res && <p style={{ fontSize: 20 }}><b>{Math.round(res.score * 100)}{t("점", "%")}</b> <span className="muted" style={{ fontSize: 13 }}>{t("근거 없는 정답은 절반 점수", "Correct answers without cited evidence earn half")}</span></p>}
+    <Page id="investigation" title={tt(s.title)} extra={s.simulated ? <span className="chip sim">{t("가상 시나리오 · 실제 이미지", "fictional scenario · real images")}</span> : undefined}
+      desc={<span className="row"><Dots n={s.level} /> {s.duration_min}{t("분", " min")} · {s.skills.join(", ")}</span>}>
+      <div className="grid2" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.2fr)", alignItems: "start" }}>
+        <div className="stack">
+          <Panel title={t("사건 개요", "Briefing")} icon="cases"><Md src={s.briefing} />
+            {!mine ? <button className="btn" onClick={async () => { const r = await api(`/api/edu/scenario/${s.id}/start`, { method: "POST" }); st.setCaseId(r.case_id); st.setEvId(r.evidence[0]); st.refresh(); }}><Icon name="play" />{t("사건 맡기 (증거 생성)", "Take the case (creates evidence)")}</button>
+              : <a className="btn ghost" href="#/pro/case"><Icon name="workspace" />{t("사건 작업공간에서 조사", "Investigate in the case workspace")}</a>}</Panel>
+          <Lens title={t("증거 보드", "Evidence board")} sub={t("질문에 답할 때 근거로 연결할 증거", "Evidence to cite when answering")}>
+            <div style={{ display: "grid", gap: 8 }}>{s.evidence.map((e: any) => { const real = mine?.evidence.find((x: any) => x.label === e.id);
+              return <div key={e.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 10px", border: "1px solid var(--lens-line)", borderRadius: 10 }}>
+                <Icon name={e.kind === "pcap" ? "network" : "disk"} size={18} /><span style={{ flex: 1 }}><b style={{ color: "#fff" }}>{e.id}</b> <span className="small">{e.desc ?? e.lab ?? ""}</span></span>
+                {real && <a className="chip" href={e.kind === "pcap" ? "#/pro/network" : "#/pro/disk"} onClick={() => st.setEvId(real.id)}>{t("열기", "open")}</a>}</div>; })}</div>
+          </Lens>
+          <Related items={s.links.map((l: string) => ({ id: l, kind: l.startsWith("c-") ? "concepts" : "features", title: l }))} />
         </div>
-        <Related items={s.links.map((l: string) => ({ id: l, kind: l.startsWith("c-") ? "concepts" : "features", title: l }))} />
+        <Panel title={t("조사 질문", "Questions")} icon="investigate" sub={t("근거 없는 정답은 절반 점수", "correct without cited evidence = half credit")}>
+          <div className="stack">{s.questions.map((q: any, n: number) => { const r = res?.questions.find((x: any) => x.id === q.id);
+            return <div key={q.id} className="panel pad" style={{ boxShadow: r ? `inset 3px 0 0 ${r.correct ? (r.evidence_cited ? "var(--ok)" : "var(--warn)") : "var(--danger)"}` : undefined }}>
+              <p style={{ margin: "0 0 8px" }}><b>Q{n + 1}.</b> {q.q}</p>
+              <input className="in" style={{ width: "100%" }} aria-label={`Q${n + 1}`} value={ans[q.id]?.answer ?? ""} placeholder={t("결론", "Your conclusion")}
+                onChange={(e) => setAns({ ...ans, [q.id]: { evidence: ans[q.id]?.evidence ?? [], answer: e.target.value } })} />
+              <div className="row" style={{ marginTop: 8, gap: 6 }}><span className="muted small">{t("근거", "Evidence")}:</span>
+                {s.evidence.map((ev: any) => { const on = ans[q.id]?.evidence?.includes(ev.id) ?? false;
+                  return <button key={ev.id} className={`chip ${on ? "amber on" : "outline"}`} aria-pressed={on} onClick={() => cite(q.id, ev.id, !on)}><Icon name="link" />{ev.id}</button>; })}</div>
+              {r && <p className="small" style={{ margin: "8px 0 0" }}><span className={`chip ${r.correct ? "ok" : "bad"}`}>{r.points}</span> {r.feedback}</p>}
+            </div>; })}
+            <div className="row"><button className="btn" onClick={async () => setRes(await api(`/api/edu/scenario/${s.id}/grade`, { body: { answers: ans } }))}><Icon name="check" />{t("결론 제출", "Submit conclusions")}</button>
+              {res && <><Cat mood={res.score >= .7 ? "found" : "think"} size={40} /><b style={{ fontSize: 22 }}>{Math.round(res.score * 100)}{t("점", "%")}</b></>}</div>
+          </div>
+        </Panel>
       </div>
-    </>
+    </Page>
   );
 }
 
-/* ---------------- Skill Assessment ---------------- */
+/* ============================================================== Skill Assessment */
 export function AssessmentPage() {
   const { t, tt } = useT();
   const { data: items } = useApi<any[]>("/api/edu/assessment");
   const [ans, setAns] = useState<Record<string, any>>({});
   const [res, setRes] = useState<any>(null);
+  const [tab, setTab] = useState<"quiz" | "map">("quiz");
   const { data: prog } = useApi<any>("/api/edu/progress", [res]);
+  const areas = Object.entries(prog?.areas ?? {}) as [string, number][];
   return (
-    <>
-      <h1>Skill Assessment</h1>
-      <p className="sub">{t("결과만이 아니라 '왜 그런 결과가 나왔는가'를 설명할 수 있는지 평가합니다.", "Assesses whether you can explain why a result happened, not just produce it.")}</p>
-      <div className="split">
-        <div>{(items ?? []).map((q, k) => <div key={q.id} className="panel" style={{ marginBottom: 10 }}>
-          <p style={{ marginTop: 0 }}><b>{k + 1}.</b> {q.q} <span className="pill">{q.area}</span></p>
-          {q.type === "mcq" ? q.options.map((o: string, j: number) => <label key={j} style={{ display: "block" }}><input type="radio" name={q.id} checked={ans[q.id] === j} onChange={() => setAns({ ...ans, [q.id]: j })} /> {o}</label>)
-            : <textarea className="in" rows={3} style={{ width: "100%" }} value={ans[q.id] ?? ""} onChange={(e) => setAns({ ...ans, [q.id]: e.target.value })} placeholder={t("설명을 적으세요", "Explain in your own words")} />}
-          {res && (() => { const r = res.items.find((x: any) => x.id === q.id); return r && <div className="learn">{Math.round(r.score * 100)}% — {r.explain}
-            {r.review.length > 0 && <> · {t("복습", "Review")}: {r.review.map((l: string) => <a key={l} href={l.startsWith("c-") ? `#/edu/learn/${l}` : l.startsWith("v-") ? `#/edu/visual/${l}` : `#/edu/practice/${l}`} style={{ marginRight: 6 }}>{l}</a>)}</>}</div>; })()}
-        </div>)}
-          <button className="btn" onClick={async () => setRes(await api("/api/edu/assessment/grade", { body: { answers: ans } }))}>{t("채점", "Grade")}</button>
-          {res && <p className="muted">{res.note}</p>}
-        </div>
-        <div className="panel">
-          <h3>{t("역량 맵", "Competency map")}</h3>
-          {Object.entries(prog?.areas ?? {}).map(([a, v]: any) => <div key={a} style={{ marginBottom: 6 }}><div className="row" style={{ justifyContent: "space-between" }}><span>{a}</span><span className="mono">{Math.round(v * 100)}%</span></div><div className="bar"><i style={{ width: `${v * 100}%`, background: v < 0.7 ? "var(--warn)" : "var(--ok)" }} /></div></div>)}
-          {!Object.keys(prog?.areas ?? {}).length && <p className="muted">{t("평가를 한 번 채점하면 영역별 역량이 표시됩니다.", "Grade once to see your competency by area.")}</p>}
-          {prog?.recommend?.length > 0 && <><h3 style={{ marginTop: 12 }}>{t("약점 기반 복습", "Review based on weak spots")}</h3>
-            {prog.recommend.map((r: any) => <p key={r.id} style={{ margin: "3px 0" }}><a href={hrefOf(r)}>{tt(r.title)}</a></p>)}</>}
-        </div>
-      </div>
-    </>
+    <Page id="assessment">
+      <Tabs tabs={[["quiz", t("문제", "Questions"), items?.length], ["map", t("역량 지도", "Competency map")]]} on={tab} set={setTab} />
+      {tab === "quiz" && <div className="stack">
+        <p className="muted" style={{ margin: 0 }}>{t("서술형은 결과가 아니라 '왜'를 묻습니다. 키워드 루브릭으로 자동 채점하며, 사람의 검토를 권장합니다.", "Written items ask 'why', not 'what'. They are auto-graded with a keyword rubric; human review is recommended.")}</p>
+        {(items ?? []).map((q, k) => { const r = res?.items.find((x: any) => x.id === q.id);
+          return <Panel key={q.id} style={r ? { boxShadow: `inset 3px 0 0 ${r.score >= .75 ? "var(--ok)" : r.score > 0 ? "var(--warn)" : "var(--danger)"}` } : undefined}>
+            <p style={{ marginTop: 0 }}><b>{k + 1}.</b> {q.q} <span className="chip">{q.area}</span> {q.type !== "mcq" && <span className="chip amber">{t("서술", "written")}</span>}</p>
+            {q.type === "mcq" ? <div style={{ display: "grid", gap: 6 }}>{q.options.map((o: string, j: number) => <label key={j} className="row" style={{ padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 8, cursor: "pointer", background: ans[q.id] === j ? "var(--amber-soft)" : undefined }}>
+              <input type="radio" name={q.id} checked={ans[q.id] === j} onChange={() => setAns({ ...ans, [q.id]: j })} /> {o}</label>)}</div>
+              : <textarea className="in" rows={3} style={{ width: "100%" }} value={ans[q.id] ?? ""} onChange={(e) => setAns({ ...ans, [q.id]: e.target.value })} aria-label={`Q${k + 1}`} placeholder={t("자기 말로 설명하세요", "Explain in your own words")} />}
+            {r && <div className="learn" style={{ marginTop: 10, marginBottom: 0 }}><Icon name="bulb" /><span><b>{Math.round(r.score * 100)}%</b> — {r.explain}
+              {r.review.length > 0 && <> · {t("복습", "Review")}: {r.review.map((l: string) => <a key={l} href={l.startsWith("c-") ? `#/edu/learn/${l}` : l.startsWith("v-") ? `#/edu/visual/${l}` : `#/edu/practice/${l}`} style={{ marginRight: 6 }}>{l}</a>)}</>}</span></div>}
+          </Panel>; })}
+        <div className="row"><button className="btn" onClick={async () => { setRes(await api("/api/edu/assessment/grade", { body: { answers: ans } })); setTab("map"); }}><Icon name="check" />{t("채점", "Grade")}</button>
+          {res && <span className="muted small">{res.note}</span>}</div>
+      </div>}
+      {tab === "map" && <div className="grid2" style={{ alignItems: "start" }}>
+        <Lens title={t("영역별 역량", "Competency by area")} sub={t("마지막 평가 기준 · 70% 미만은 주황", "from the latest assessment · amber below 70%")}>
+          {areas.length >= 3 ? <Radar areas={areas} /> : areas.length ? areas.map(([a, v]) => <div key={a} style={{ marginBottom: 8 }}><div className="row small" style={{ justifyContent: "space-between" }}><span>{a}</span><span className="mono">{Math.round(v * 100)}%</span></div><div className="meter"><i style={{ width: `${v * 100}%`, background: v < .7 ? "#E07B2E" : "#1F9D55" }} /></div></div>)
+            : <Empty mood="think" title={t("아직 평가 기록이 없습니다", "No assessment yet")}>{t("문제 탭에서 한 번 채점하면 지도가 그려집니다.", "Grade once in the Questions tab to draw the map.")}</Empty>}
+        </Lens>
+        <Panel title={t("약점 기반 추천", "Next, based on weak spots")} icon="bulb">
+          {(prog?.recommend ?? []).map((r: any) => <a key={r.id} href={hrefOf(r)} className="row" style={{ padding: "6px 0", textDecoration: "none", color: "inherit", borderBottom: "1px solid var(--border)" }}>
+            <Icon name={KIND[r.kind]?.[2] ?? "file"} size={16} /><span style={{ flex: 1 }}>{tt(r.title)}</span><span className="chip">{t(KIND[r.kind]?.[0] ?? r.kind, KIND[r.kind]?.[1] ?? r.kind)}</span></a>)}
+          {!prog?.recommend?.length && <p className="muted" style={{ margin: 0 }}>{t("추천할 복습이 없습니다.", "Nothing to review.")}</p>}
+        </Panel>
+      </div>}
+    </Page>
   );
+}
+
+function Radar({ areas }: { areas: [string, number][] }) {
+  const R = 130, C = 170, n = areas.length;
+  const pt = (i: number, v: number) => [C + R * v * Math.sin((2 * Math.PI * i) / n), C - R * v * Math.cos((2 * Math.PI * i) / n)];
+  return <svg viewBox="0 0 340 340" width="100%" style={{ maxWidth: 420, display: "block", margin: "auto" }} role="img" aria-label="competency radar">
+    {[.25, .5, .75, 1].map((r) => <polygon key={r} points={areas.map((_, i) => pt(i, r).join(",")).join(" ")} fill="none" stroke={r === .75 ? "#3A4B5E" : "#22303F"} strokeDasharray={r === .75 ? "4 3" : undefined} />)}
+    {areas.map((_, i) => <line key={i} x1={C} y1={C} x2={pt(i, 1)[0]} y2={pt(i, 1)[1]} stroke="#22303F" />)}
+    <polygon points={areas.map(([, v], i) => pt(i, Math.max(.03, v)).join(",")).join(" ")} fill="rgba(242,178,51,.22)" stroke="#F2B233" strokeWidth="2" />
+    {areas.map(([a, v], i) => { const [x, y] = pt(i, 1.16); const [px, py] = pt(i, Math.max(.03, v));
+      return <g key={a}><circle cx={px} cy={py} r="4" fill={v < .7 ? "#E07B2E" : "#35D0BA"} />
+        <text x={x} y={y} fontSize="11.5" fill="#DCE4EC" textAnchor={Math.abs(x - C) < 10 ? "middle" : x > C ? "start" : "end"}>{a} {Math.round(v * 100)}%</text></g>; })}
+  </svg>;
 }

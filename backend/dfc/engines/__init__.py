@@ -34,6 +34,8 @@ ENGINES = {
     "sleuthkit": ("The Sleuth Kit (pytsk3)", "py", "pytsk3", "IPL/CPL/Apache (TSK), Apache-2.0 (pytsk3)",
                   "pip install pytsk3", ["disk", "deleted", "hex"]),
     "libewf": ("libewf (pyewf)", "py", "pyewf", "LGPL-3.0+", "pip install libewf-python", ["e01"]),
+    "pylnk": ("liblnk (pylnk)", "py", "pylnk", "LGPL-3.0+", "pip install liblnk-python", ["windows"]),
+    "pyscca": ("libscca (pyscca)", "py", "pyscca", "LGPL-3.0+", "pip install libscca-python", ["windows"]),
     "volatility3": ("Volatility 3", "py", "volatility3", "Volatility Software License (VSL)",
                     "pip install volatility3", ["memory"]),
     "evtx": ("python-evtx", "py", "Evtx", "Apache-2.0", "pip install python-evtx", ["windows"]),

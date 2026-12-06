@@ -117,16 +117,17 @@ def fs(eid: int):
 
 
 @app.get("/api/evidence/{eid}/blockmap")
-def blockmap(eid: int, offset: int = 0, cells: int = 1024):
+def blockmap(eid: int, offset: int = 0, cells: int = 1024, start: int = 0, end: int = 0):
     """Cached per evidence hash (evidence never changes; the hash is verified)."""
     e = _ev(eid)
     cells = max(16, min(cells, 8192))
-    key = f"{e.get('sha256') or e['id']}-{offset}-{cells}"
+    key = f"{e.get('sha256') or e['id']}-{offset}-{cells}-{start}-{end}-v2"
     cache = config.DATA_DIR / "cache" / f"blockmap-{key}.json"
     if cache.exists():
         return json.loads(cache.read_text())
     try:
-        m = disk.block_map(_img(e), offset, cells, image_path=e["path"] if e["kind"] == "raw" else None)
+        m = disk.block_map(_img(e), offset, cells, image_path=e["path"] if e["kind"] == "raw" else None,
+                           start=start, end=end or None)
     except OSError as x:
         raise HTTPException(422, f"파일시스템을 열 수 없음: {x}")
     if e.get("sha256"):
@@ -417,19 +418,14 @@ def export_csv(cid: int):
 @app.get("/api/edu/content")
 def edu_content(kind: str | None = None):
     items = edu.by_kind(kind) if kind else list(edu.content().values())
-    return [{k: v for k, v in it.items() if k not in ("grading",)} for it in items]
+    return [edu.public(it) for it in items]
 
 
 @app.get("/api/edu/item/{item_id}")
 def edu_item(item_id: str):
     if item_id not in edu.content():
         raise HTTPException(404)
-    it = {k: v for k, v in edu.content()[item_id].items() if k != "grading"}
-    if it["kind"] == "scenarios":
-        it["questions"] = [{k: v for k, v in q.items() if k not in ("accept", "explain")} for q in it["questions"]]
-    if it["kind"] == "assessment":
-        it = {k: v for k, v in it.items() if k not in ("answer", "rubric", "explain")}
-    return {**it, "related": edu.related(item_id)}
+    return {**edu.public(edu.content()[item_id]), "related": edu.related(item_id)}
 
 
 @app.post("/api/edu/practice/{tid}/start")
@@ -443,6 +439,17 @@ def practice_start(tid: str):
 @app.post("/api/edu/practice/{tid}/grade")
 def practice_grade(tid: str, body: dict = Body(...)):
     return edu.grade_practice(tid, body)
+
+
+@app.post("/api/edu/practice/{tid}/explain")
+def practice_explain(tid: str, body: dict = Body(...)):
+    """Grade a learner's own explanation; also keep it in the practice case's notes as their finding."""
+    if tid not in edu.content() or "explain" not in edu.content()[tid]:
+        raise HTTPException(404)
+    text = str(body.get("text", ""))[:5000]
+    if body.get("case_id"):
+        add_note(int(body["case_id"]), {"body": text, "kind": "explanation", "ref": tid})
+    return edu.grade_explain(tid, text)
 
 
 @app.post("/api/edu/scenario/{sid}/start")
@@ -514,5 +521,6 @@ if _dist.exists():
     def spa(path: str):
         f = (_dist / path).resolve()
         if path and _dist in f.parents and f.is_file():
-            return FileResponse(f)
-        return FileResponse(_dist / "index.html")
+            immutable = path.startswith("assets/")  # content-hashed names
+            return FileResponse(f, headers={"Cache-Control": "public, max-age=31536000, immutable" if immutable else "no-cache"})
+        return FileResponse(_dist / "index.html", headers={"Cache-Control": "no-cache"})  # always pick up new bundles

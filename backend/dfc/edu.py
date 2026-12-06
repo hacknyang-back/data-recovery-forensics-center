@@ -129,9 +129,7 @@ def grade_assessment(answers):
         if q["type"] == "mcq":
             score = 1.0 if int(a) == q["answer"] else 0.0
         else:
-            txt = str(a).lower()
-            hits = [k for k in q["rubric"] if any(alt.lower() in txt for alt in k.split("|"))]
-            score = len(hits) / len(q["rubric"])
+            score, _ = rubric_score(q["rubric"], a)
         area = q.get("area", "general")
         by_area.setdefault(area, []).append(score)
         per.append({"id": q["id"], "score": score, "explain": q.get("explain"), "type": q["type"],
@@ -140,6 +138,35 @@ def grade_assessment(answers):
     areas = {k: sum(v) / len(v) for k, v in by_area.items()}
     return record("assessment", "assessment", overall, {"items": per, "areas": areas,
                                                          "note": "서술형은 키워드 루브릭 자동 채점(사람 검토 권장)"})
+
+
+def rubric_score(rubric, text):
+    """Keyword rubric: each entry is 'alt1|alt2'; returns (share of entries hit, hit entries)."""
+    txt = str(text).lower()
+    hits = [k for k in rubric if any(alt.lower() in txt for alt in k.split("|"))]
+    return len(hits) / len(rubric), hits
+
+
+def grade_explain(tid, text):
+    """Self-explanation after a practice task, graded with the task's keyword rubric (human review recommended)."""
+    t = content()[tid]
+    rub = t["explain"]["rubric"]
+    score, hits = rubric_score(rub, text)
+    return record(f"{tid}:explain", "explain", score, {
+        "covered": [k.split("|")[0] for k in hits], "missing": [k.split("|")[0] for k in rub if k not in hits],
+        "model": t["explanation"], "note": "키워드 루브릭 자동 채점 — 표현이 달라도 맞을 수 있으니 모범 설명과 직접 비교하세요"})
+
+
+def public(it):
+    """An item as the browser may see it: no answers, accepted strings or rubrics."""
+    it = {k: v for k, v in it.items() if k != "grading"}
+    if it["kind"] == "scenarios":
+        it["questions"] = [{k: v for k, v in q.items() if k not in ("accept", "explain")} for q in it["questions"]]
+    if it["kind"] == "assessment":
+        it = {k: v for k, v in it.items() if k not in ("answer", "rubric", "explain")}
+    if isinstance(it.get("explain"), dict):
+        it["explain"] = {"q": it["explain"]["q"]}
+    return it
 
 
 def record(item, kind, score, detail):
